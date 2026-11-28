@@ -126,10 +126,10 @@ All environment variables are documented in [`.env.example`](./.env.example).
 | Variable | Required | Default | Description |
 | :--- | :---: | :---: | :--- |
 | `VITE_CONTACT_EMAIL` | Recommended | `""` | Official contact & abuse reporting email displayed on `/contact`, `/privacy`, and `/guidelines`. |
-| `VITE_ADMIN_EMAIL` | Recommended | `chandra.oms@gmail.com` | Google account email authorized to resolve/remove reported content in `/moderation`. |
+| `VITE_ADMIN_EMAIL` | Recommended | `"admin@example.com"` | Google account email authorized to resolve/remove reported content in `/moderation`. |
 | `VITE_LEGAL_ENTITY_NAME` | No | `"evaad Platform"` | Publisher / legal entity name shown on `/privacy` and `/contact`. |
 | `VITE_LEGAL_JURISDICTION` | No | `"India"` | Governing legal jurisdiction disclosed on `/privacy`. |
-| `VITE_ADSENSE_CLIENT_ID` | No | `ca-pub-8666838424059257` | Google AdSense Publisher ID (`ca-pub-...`). |
+| `VITE_ADSENSE_CLIENT_ID` | No | `"ca-pub-XXXXXXXXXXXXXXXX"` | Google AdSense Publisher ID (`ca-pub-...`). |
 | `VITE_ADSENSE_INFEED_SLOT` | No | `""` | Google AdSense ad slot ID for in-feed debate and post placements. Falls back to contextual partner cards when empty. |
 | `VITE_ADSENSE_SIDEBAR_SLOT` | No | `""` | Google AdSense ad slot ID for sidebar placements. |
 | `VITE_AFFILIATE_DEFAULT_URL` | No | `""` | Default referral/affiliate URL applied to partner cards for immediate click monetization while AdSense review is pending. |

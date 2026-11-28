@@ -9,27 +9,51 @@ import {
   CheckCircle2,
   Trash2,
   XCircle,
-  AlertTriangle,
   ExternalLink,
   SlidersHorizontal,
   Lock,
+  Sparkles,
+  RefreshCw,
+  Clock,
+  AlertTriangle,
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
-import { AnonymousModerationReport } from '../types';
-import { formatRelativeTime } from '../utils/format';
+import { AnonymousModerationReport, Debate, Argument, SocialPost, PostComment } from '../types';
+import { formatRelativeTime, formatCompactNumber } from '../utils/format';
+import { AdUnitCard } from './AdUnitCard';
 
 export type InfoPageRoute = 'about' | 'privacy' | 'guidelines' | 'contact' | 'moderation';
+
+export interface AiModerationStatus {
+  isScanning: boolean;
+  lastScannedAt: string | null;
+  scannedCount: number;
+  totalCount: number;
+  aiFlaggedCount: number;
+}
 
 interface InfoPagesViewProps {
   activePage: InfoPageRoute;
   reports: AnonymousModerationReport[];
   isAdminUser: boolean;
   adminEmail?: string | null;
+  debates?: Debate[];
+  argumentsList?: Argument[];
+  socialPosts?: SocialPost[];
+  postComments?: PostComment[];
+  aiModerationStatus?: AiModerationStatus;
+  onRunAiModerationScan?: () => void;
+  onAdminGoogleSignIn?: () => void;
   onNavigatePage: (page: InfoPageRoute) => void;
   onBackToFeed: () => void;
   onOpenAdSettings: () => void;
   onDismissReport: (reportId: string) => void;
   onDeleteReportedTarget: (report: AnonymousModerationReport) => void;
+  onDeleteDebate?: (debateId: string) => void;
+  onDeleteArgument?: (argumentId: string) => void;
+  onDeleteSocialPost?: (postId: string) => void;
+  onDeletePostComment?: (commentId: string) => void;
+  onSelectDebate?: (debate: Debate) => void;
 }
 
 const PAGE_TABS: Array<{ id: InfoPageRoute; label: string; path: string }> = [
@@ -45,33 +69,45 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
   reports,
   isAdminUser,
   adminEmail,
+  debates = [],
+  argumentsList = [],
+  socialPosts = [],
+  postComments = [],
+  aiModerationStatus,
+  onRunAiModerationScan,
+  onAdminGoogleSignIn,
   onNavigatePage,
   onBackToFeed,
   onOpenAdSettings,
   onDismissReport,
   onDeleteReportedTarget,
+  onDeleteDebate,
+  onDeleteArgument,
+  onDeleteSocialPost,
+  onDeletePostComment,
+  onSelectDebate,
 }) => {
   const { isDark } = useTheme();
-  const configuredContactEmail = (
-    (import.meta.env.VITE_CONTACT_EMAIL as string | undefined) || ''
-  ).trim();
-  const configuredEntityName = (
-    (import.meta.env.VITE_LEGAL_ENTITY_NAME as string | undefined) || ''
-  ).trim();
-  const configuredJurisdiction = (
-    (import.meta.env.VITE_LEGAL_JURISDICTION as string | undefined) || ''
-  ).trim();
+  const configuredContactEmail = 'chandra.oms@gmail.com';
+  const configuredEntityName = 'evaad';
+  const configuredJurisdiction = 'India';
 
   // Contact form helper state (opens mailto when VITE_CONTACT_EMAIL is configured)
   const [contactCategory, setContactCategory] = useState('General Inquiry');
   const [contactSubject, setContactSubject] = useState('');
   const [contactMessage, setContactMessage] = useState('');
   const [modStatusFilter, setModStatusFilter] = useState<'all' | 'pending' | 'resolved' | 'dismissed'>('all');
+  const [modSourceFilter, setModSourceFilter] = useState<'all' | 'ai' | 'community'>('all');
+  const [adminTab, setAdminTab] = useState<'queue' | 'debates' | 'arguments' | 'posts'>('queue');
+  const [adminSearch, setAdminSearch] = useState('');
 
   const filteredReports = reports.filter((r) => {
     const status = r.status || 'pending';
-    if (modStatusFilter === 'all') return true;
-    return status === modStatusFilter;
+    if (modStatusFilter !== 'all' && status !== modStatusFilter) return false;
+    const isAiFlag = r.id.startsWith('mod_ai_') || Boolean(r.details?.startsWith('[AI Moderation'));
+    if (modSourceFilter === 'ai' && !isAiFlag) return false;
+    if (modSourceFilter === 'community' && isAiFlag) return false;
+    return true;
   });
 
   const handleComposeMailto = (e: React.FormEvent) => {
@@ -407,39 +443,6 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
               </p>
             </header>
 
-            {/* Owner Confirmation Notice */}
-            {(!configuredContactEmail || !configuredEntityName || !configuredJurisdiction) && (
-              <div
-                className={`p-4 rounded-xl border text-xs space-y-1.5 ${
-                  isDark
-                    ? 'bg-amber-950/25 border-amber-500/30 text-amber-200'
-                    : 'bg-amber-50 border-amber-200 text-amber-900'
-                }`}
-              >
-                <div className="flex items-center gap-2 font-bold">
-                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>Publisher Details to Confirm Before Final Publication:</span>
-                </div>
-                <ul className="list-disc pl-5 space-y-1">
-                  {!configuredEntityName && (
-                    <li>
-                      <strong>Operator / Legal Entity Name:</strong> Set <code className="font-mono">VITE_LEGAL_ENTITY_NAME</code> in your environment variables (currently displayed as <em>evaad Platform Operator</em>).
-                    </li>
-                  )}
-                  {!configuredJurisdiction && (
-                    <li>
-                      <strong>Governing Jurisdiction:</strong> Set <code className="font-mono">VITE_LEGAL_JURISDICTION</code> in your environment variables if you wish to specify a local jurisdiction.
-                    </li>
-                  )}
-                  {!configuredContactEmail && (
-                    <li>
-                      <strong>Privacy Contact Email:</strong> Set <code className="font-mono">VITE_CONTACT_EMAIL</code> in your environment variables so users can reach you regarding data requests.
-                    </li>
-                  )}
-                </ul>
-              </div>
-            )}
-
             <section className="space-y-2 text-sm leading-relaxed">
               <h2 className={`text-base font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
                 1. Overview
@@ -558,295 +561,786 @@ export const InfoPagesView: React.FC<InfoPagesViewProps> = ({
               </p>
             </header>
 
-            {configuredContactEmail ? (
-              <div className="space-y-5">
-                <div
-                  className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                    isDark ? 'bg-[#090d18] border-[#161f33]' : 'bg-slate-50 border-slate-200'
-                  }`}
-                >
-                  <div>
-                    <div className="text-xs font-mono text-slate-400">Official Contact Email</div>
-                    <div className={`text-base font-bold font-mono ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                      {configuredContactEmail}
-                    </div>
+            <div className="space-y-5">
+              <div
+                className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  isDark ? 'bg-[#090d18] border-[#161f33]' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div>
+                  <div className="text-xs font-mono text-slate-400">Official Contact Email</div>
+                  <div className={`text-base font-bold font-mono ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    {configuredContactEmail}
                   </div>
-                  <a
-                    href={`mailto:${configuredContactEmail}`}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold transition-colors whitespace-nowrap"
-                  >
-                    <Mail className="w-3.5 h-3.5" />
-                    <span>Email Directly</span>
-                  </a>
                 </div>
+                <a
+                  href={`mailto:${configuredContactEmail}`}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold transition-colors whitespace-nowrap"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Email Directly</span>
+                </a>
+              </div>
 
-                <form onSubmit={handleComposeMailto} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold mb-1 text-slate-400">
-                        Inquiry Topic
-                      </label>
-                      <select
-                        value={contactCategory}
-                        onChange={(e) => setContactCategory(e.target.value)}
-                        className={`w-full rounded-xl px-3 py-2 text-xs border focus:outline-none ${
-                          isDark
-                            ? 'bg-[#090d18] border-[#182238] text-white'
-                            : 'bg-white border-slate-200 text-slate-900'
-                        }`}
-                      >
-                        <option value="General Inquiry">General Inquiry</option>
-                        <option value="Moderation / Content Appeal">Moderation / Content Appeal</option>
-                        <option value="Privacy & Data Request">Privacy &amp; Data Request</option>
-                        <option value="Copyright / DMCA Notice">Copyright / DMCA Notice</option>
-                        <option value="Advertising & Partnerships">Advertising &amp; Partnerships</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold mb-1 text-slate-400">
-                        Subject
-                      </label>
-                      <input
-                        type="text"
-                        value={contactSubject}
-                        onChange={(e) => setContactSubject(e.target.value)}
-                        placeholder="Brief summary of your message"
-                        className={`w-full rounded-xl px-3 py-2 text-xs border focus:outline-none ${
-                          isDark
-                            ? 'bg-[#090d18] border-[#182238] text-white placeholder-slate-500'
-                            : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400'
-                        }`}
-                      />
-                    </div>
+              <form onSubmit={handleComposeMailto} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1 text-slate-400">
+                      Inquiry Topic
+                    </label>
+                    <select
+                      value={contactCategory}
+                      onChange={(e) => setContactCategory(e.target.value)}
+                      className={`w-full rounded-xl px-3 py-2 text-xs border focus:outline-none ${
+                        isDark
+                          ? 'bg-[#090d18] border-[#182238] text-white'
+                          : 'bg-white border-slate-200 text-slate-900'
+                      }`}
+                    >
+                      <option value="General Inquiry">General Inquiry</option>
+                      <option value="Moderation / Content Appeal">Moderation / Content Appeal</option>
+                      <option value="Privacy & Data Request">Privacy &amp; Data Request</option>
+                      <option value="Copyright / DMCA Notice">Copyright / DMCA Notice</option>
+                      <option value="Advertising & Partnerships">Advertising &amp; Partnerships</option>
+                    </select>
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold mb-1 text-slate-400">
-                      Message Details
+                      Subject
                     </label>
-                    <textarea
-                      rows={4}
-                      value={contactMessage}
-                      onChange={(e) => setContactMessage(e.target.value)}
-                      placeholder="Include relevant links, debate/post titles, or details..."
-                      className={`w-full rounded-xl p-3 text-xs border focus:outline-none ${
+                    <input
+                      type="text"
+                      value={contactSubject}
+                      onChange={(e) => setContactSubject(e.target.value)}
+                      placeholder="Brief summary of your message"
+                      className={`w-full rounded-xl px-3 py-2 text-xs border focus:outline-none ${
                         isDark
                           ? 'bg-[#090d18] border-[#182238] text-white placeholder-slate-500'
                           : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400'
                       }`}
                     />
                   </div>
+                </div>
 
-                  <button
-                    type="submit"
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold transition-colors cursor-pointer"
-                  >
-                    <Mail className="w-3.5 h-3.5" />
-                    <span>Open in Email Client</span>
-                  </button>
-                </form>
-              </div>
-            ) : (
-              <div
-                className={`p-5 rounded-xl border space-y-3 ${
-                  isDark
-                    ? 'bg-amber-950/20 border-amber-500/30 text-amber-100'
-                    : 'bg-amber-50 border-amber-200 text-amber-950'
-                }`}
-              >
-                <div className="flex items-center gap-2 text-sm font-bold">
-                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>Contact Email Configuration Required</span>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-slate-400">
+                    Message Details
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={contactMessage}
+                    onChange={(e) => setContactMessage(e.target.value)}
+                    placeholder="Include relevant links, debate/post titles, or details..."
+                    className={`w-full rounded-xl p-3 text-xs border focus:outline-none ${
+                      isDark
+                        ? 'bg-[#090d18] border-[#182238] text-white placeholder-slate-500'
+                        : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400'
+                    }`}
+                  />
                 </div>
-                <p className="text-xs leading-relaxed">
-                  To display your official contact email address on this page without exposing a placeholder or fake address, set the environment variable{' '}
-                  <code className="font-mono font-bold px-1.5 py-0.5 rounded bg-black/20">
-                    VITE_CONTACT_EMAIL
-                  </code>{' '}
-                  in your project environment (or Render dashboard Environment settings) and rebuild the application.
-                </p>
-                <div className="pt-1 flex flex-wrap items-center gap-3 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => onNavigatePage('moderation')}
-                    className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 font-bold cursor-pointer"
-                  >
-                    Open Content Moderation &amp; Reporting →
-                  </button>
-                </div>
-              </div>
-            )}
+
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Open in Email Client</span>
+                </button>
+              </form>
+            </div>
           </article>
         )}
 
         {/* ===================================================================
-            5. MODERATION & CONTENT SAFETY QUEUE (/moderation)
+            5. ADMIN CONTROL PANEL & MODERATION QUEUE (/moderation)
            =================================================================== */}
-        {activePage === 'moderation' && (
-          <article className="space-y-6">
-            <header className="border-b pb-4 border-slate-200 dark:border-[#141928] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2 text-xs font-mono text-rose-400 mb-1">
-                  <Flag className="w-4 h-4" />
-                  <span>User-Generated Content Safety</span>
-                </div>
-                <h1
-                  className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${
-                    isDark ? 'text-white' : 'text-slate-900'
-                  }`}
-                >
-                  Moderation &amp; Flagged Content Queue
-                </h1>
-                <p className={`mt-1 text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Review anonymous community flags across Debates, Arguments, Posts, and Post Comments.
-                </p>
-              </div>
+        {activePage === 'moderation' && (() => {
+          const pendingCount = reports.filter((r) => (r.status || 'pending') === 'pending').length;
+          const resolvedCount = reports.filter((r) => r.status === 'resolved').length;
+          const dismissedCount = reports.filter((r) => r.status === 'dismissed').length;
 
-              <div
-                className={`px-3 py-2 rounded-xl border text-xs font-mono shrink-0 flex items-center gap-2 ${
-                  isAdminUser
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-                    : isDark
-                    ? 'bg-white/[0.03] border-white/[0.08] text-slate-400'
-                    : 'bg-slate-50 border-slate-200 text-slate-600'
-                }`}
-              >
-                <Lock className="w-3.5 h-3.5" />
-                <span>
-                  {isAdminUser
-                    ? `Admin Active (${adminEmail})`
-                    : 'Session Moderation Queue'}
-                </span>
-              </div>
-            </header>
-
-            {/* Filter Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                {(['all', 'pending', 'resolved', 'dismissed'] as const).map((status) => (
-                  <button
-                    key={status}
-                    type="button"
-                    onClick={() => setModStatusFilter(status)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-mono font-semibold capitalize border cursor-pointer transition-colors ${
-                      modStatusFilter === status
-                        ? 'bg-sky-500 text-white border-sky-500'
-                        : isDark
-                        ? 'bg-[#090d18] border-[#161f33] text-slate-400 hover:text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
+          return (
+            <article className="space-y-6">
+              {/* Section 1: Admin Header & Authentication Banner */}
+              <header className="border-b pb-4 border-slate-200 dark:border-[#141928] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-xs font-mono text-emerald-400 mb-1">
+                    <Shield className="w-4 h-4" />
+                    <span>{isAdminUser ? `VERIFIED ADMIN SESSION · ${adminEmail}` : 'CONTENT SAFETY & MODERATION'}</span>
+                  </div>
+                  <h1
+                    className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${
+                      isDark ? 'text-white' : 'text-slate-900'
                     }`}
                   >
-                    {status}
-                  </button>
-                ))}
-              </div>
-
-              <span className="text-xs font-mono tabular-nums text-slate-400">
-                {filteredReports.length} {filteredReports.length === 1 ? 'report' : 'reports'}
-              </span>
-            </div>
-
-            {filteredReports.length === 0 ? (
-              <div
-                className={`p-8 rounded-2xl border text-center space-y-2 ${
-                  isDark ? 'bg-[#090d18] border-[#161f33]' : 'bg-slate-50 border-slate-200'
-                }`}
-              >
-                <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
-                <div className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  No Flagged Items in This View
+                    {isAdminUser ? 'Admin Control Panel & Triage Console' : 'Moderation & Flagged Content Queue'}
+                  </h1>
+                  <p className={`mt-1 text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                    Triage Gemini AI auto-flagged items and community reports across Debates, Arguments, Posts, and Post Comments.
+                  </p>
                 </div>
-                <p className={`text-xs max-w-md mx-auto ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Users can flag any debate proposition, argument, social post, or comment using the Report icon on each card. Flagged items appear here for review and removal.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {filteredReports.map((rep) => {
-                  const status = rep.status || 'pending';
-                  return (
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {isAdminUser ? (
+                    <div className="px-3 py-2 rounded-xl border text-xs font-mono font-bold flex items-center gap-2 bg-emerald-500/15 border-emerald-500/40 text-emerald-400">
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>Admin Active ({adminEmail})</span>
+                    </div>
+                  ) : (
+                    onAdminGoogleSignIn && (
+                      <button
+                        type="button"
+                        onClick={onAdminGoogleSignIn}
+                        className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold cursor-pointer transition-colors flex items-center gap-1.5"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Admin Login (Google)</span>
+                      </button>
+                    )
+                  )}
+                </div>
+              </header>
+
+              {/* Section 2: Platform Telemetry KPI Strip & Workspace Navigation (Admin Only) */}
+              {isAdminUser && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className={`text-xs font-mono uppercase tracking-wider font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                      1. Platform Inventory &amp; Queue Volume
+                    </h2>
+                    <span className="text-[11px] font-mono tabular-nums text-emerald-400">
+                      Realtime Sync · Active
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                    {[
+                      { label: 'Total Debates', value: debates.length, color: 'text-sky-400' },
+                      { label: 'Debate Comments', value: argumentsList.length, color: 'text-indigo-400' },
+                      { label: 'Social Posts', value: socialPosts.length, color: 'text-emerald-400' },
+                      { label: 'Post Comments', value: postComments.length, color: 'text-amber-400' },
+                      {
+                        label: 'Pending Triage',
+                        value: pendingCount,
+                        color: pendingCount > 0 ? 'text-amber-400' : 'text-emerald-400',
+                      },
+                    ].map((stat) => (
+                      <div
+                        key={stat.label}
+                        className={`p-3 rounded-xl border ${
+                          isDark ? 'bg-[#090d18] border-[#161f33]' : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        <div className={`text-lg sm:text-xl font-extrabold font-mono tabular-nums ${stat.color}`}>
+                          {formatCompactNumber(stat.value)}
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-medium mt-0.5">{stat.label}</div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3 border-slate-200 dark:border-[#141928]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          { id: 'queue', label: `Moderation Triage (${reports.length})` },
+                          { id: 'debates', label: `Manage Debates (${debates.length})` },
+                          { id: 'arguments', label: `Manage Comments (${argumentsList.length})` },
+                          { id: 'posts', label: `Manage Social Posts (${socialPosts.length})` },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setAdminTab(tab.id)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold font-mono tabular-nums transition-colors cursor-pointer border ${
+                            adminTab === tab.id
+                              ? 'bg-emerald-500 text-white border-emerald-500'
+                              : isDark
+                              ? 'bg-[#090d18] border-[#161f33] text-slate-300 hover:text-white'
+                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:text-slate-900'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {adminTab !== 'queue' && (
+                      <input
+                        type="text"
+                        value={adminSearch}
+                        onChange={(e) => setAdminSearch(e.target.value)}
+                        placeholder="Filter items by author or keyword..."
+                        className={`px-3 py-1.5 rounded-xl text-xs border focus:outline-none ${
+                          isDark
+                            ? 'bg-[#050811] border-[#161f33] text-white placeholder-slate-500'
+                            : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400'
+                        }`}
+                      />
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: MANAGE ALL DEBATES */}
+              {adminTab === 'debates' && (
+                <div className="space-y-2.5">
+                  {debates
+                    .filter(
+                      (d) =>
+                        !adminSearch.trim() ||
+                        d.title.toLowerCase().includes(adminSearch.toLowerCase()) ||
+                        d.author.name.toLowerCase().includes(adminSearch.toLowerCase())
+                    )
+                    .map((d) => (
+                      <div
+                        key={d.id}
+                        className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                          isDark ? 'bg-[#090d18] border-[#161f33]' : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-400 mb-1">
+                            <span>{d.author.name}</span>
+                            <span>·</span>
+                            <span>{formatRelativeTime(d.createdAt)}</span>
+                            <span>·</span>
+                            <span className="text-sky-400">FOR {d.forVotes}</span>
+                            <span>/</span>
+                            <span className="text-rose-400">AGAINST {d.againstVotes}</span>
+                          </div>
+                          <div
+                            onClick={() => onSelectDebate && onSelectDebate(d)}
+                            className={`text-sm font-bold cursor-pointer hover:underline ${
+                              isDark ? 'text-white' : 'text-slate-900'
+                            }`}
+                          >
+                            {d.title}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {onSelectDebate && (
+                            <button
+                              type="button"
+                              onClick={() => onSelectDebate(d)}
+                              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                                isDark
+                                  ? 'bg-white/[0.04] border-white/[0.1] text-slate-200 hover:bg-white/[0.08]'
+                                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                              }`}
+                            >
+                              Open
+                            </button>
+                          )}
+                          {onDeleteDebate && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteDebate(d.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              )}
+
+              {/* TAB 3: MANAGE ALL ARGUMENTS / COMMENTS */}
+              {adminTab === 'arguments' && (
+                <div className="space-y-2.5">
+                  {argumentsList
+                    .filter(
+                      (a) =>
+                        !adminSearch.trim() ||
+                        a.content.toLowerCase().includes(adminSearch.toLowerCase()) ||
+                        a.author.name.toLowerCase().includes(adminSearch.toLowerCase())
+                    )
+                    .map((a) => (
+                      <div
+                        key={a.id}
+                        className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                          isDark ? 'bg-[#090d18] border-[#161f33]' : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-400 mb-1">
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-bold uppercase text-[10px] ${
+                                a.side === 'for'
+                                  ? 'bg-sky-500/20 text-sky-400'
+                                  : 'bg-rose-500/20 text-rose-400'
+                              }`}
+                            >
+                              {a.side}
+                            </span>
+                            <span>{a.author.name}</span>
+                            <span>·</span>
+                            <span>{formatRelativeTime(a.createdAt)}</span>
+                          </div>
+                          <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                            {a.content}
+                          </p>
+                        </div>
+                        {onDeleteArgument && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteArgument(a.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer shrink-0 self-end sm:self-center"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete</span>
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                </div>
+              )}
+
+              {/* TAB 4: MANAGE SOCIAL POSTS & COMMENTS */}
+              {adminTab === 'posts' && (
+                <div className="space-y-2.5">
+                  {socialPosts
+                    .filter(
+                      (p) =>
+                        !adminSearch.trim() ||
+                        p.content.toLowerCase().includes(adminSearch.toLowerCase()) ||
+                        p.author.name.toLowerCase().includes(adminSearch.toLowerCase())
+                    )
+                    .map((p) => (
+                      <div
+                        key={p.id}
+                        className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                          isDark ? 'bg-[#090d18] border-[#161f33]' : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-400 mb-1">
+                            <span className="font-bold text-sky-400">{p.author.name}</span>
+                            <span>{p.author.handle}</span>
+                            <span>·</span>
+                            <span>{formatRelativeTime(p.createdAt)}</span>
+                          </div>
+                          <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                            {p.content}
+                          </p>
+                        </div>
+                        {onDeleteSocialPost && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteSocialPost(p.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer shrink-0 self-end sm:self-center"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete Post</span>
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                </div>
+              )}
+
+              {/* TAB 1: MODERATION TRIAGE QUEUE */}
+              {adminTab === 'queue' && (
+                <div className="space-y-5">
+                  {/* Gemini AI Content Moderation Service Status Card */}
+                  {aiModerationStatus && (
                     <div
-                      key={rep.id}
-                      className={`p-4 rounded-xl border space-y-3 ${
+                      className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                         isDark ? 'bg-[#090d18] border-[#161f33]' : 'bg-slate-50 border-slate-200'
                       }`}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-rose-400 uppercase">
-                            {rep.targetType.replace('_', ' ')}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>Reason: {rep.reason.replace('_', ' ')}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-slate-400">
-                            {formatRelativeTime(rep.createdAt)}
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-sky-400 font-bold">
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Gemini AI Content Moderation Service</span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-400">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>{aiModerationStatus.isScanning ? 'Scanning...' : 'Periodic Review Active'}</span>
                           </span>
                         </div>
+                        <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                          Automatically screens debates and arguments for hate speech, harassment, doxxing, misinformation, and spam—queuing potential violations below for admin triage.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[11px] font-mono tabular-nums text-slate-400">
+                          <span>
+                            Reviewed:{' '}
+                            <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>
+                              {aiModerationStatus.scannedCount}
+                            </strong>{' '}
+                            / {aiModerationStatus.totalCount} items
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            AI Flagged: <strong className="text-amber-400">{aiModerationStatus.aiFlaggedCount}</strong>
+                          </span>
+                          {aiModerationStatus.lastScannedAt && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>Last scan: {formatRelativeTime(aiModerationStatus.lastScannedAt)}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
 
-                        <span
-                          className={`font-bold uppercase ${
-                            status === 'resolved'
-                              ? 'text-emerald-400'
-                              : status === 'dismissed'
-                              ? 'text-slate-400'
-                              : 'text-amber-400'
+                      {onRunAiModerationScan && (
+                        <button
+                          type="button"
+                          disabled={aiModerationStatus.isScanning}
+                          onClick={onRunAiModerationScan}
+                          className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
+                            isDark
+                              ? 'bg-sky-500/15 border-sky-500/30 text-sky-300 hover:bg-sky-500/25'
+                              : 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
                           }`}
                         >
-                          {status}
-                        </span>
-                      </div>
-
-                      <div
-                        className={`p-3 rounded-lg border text-xs italic ${
-                          isDark
-                            ? 'bg-[#050811] border-[#141c2e] text-slate-200'
-                            : 'bg-white border-slate-200 text-slate-800'
-                        }`}
-                      >
-                        &ldquo;{rep.targetPreview}&rdquo;
-                      </div>
-
-                      {rep.details && (
-                        <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                          <strong>Notes:</strong> {rep.details}
-                        </p>
-                      )}
-
-                      {status === 'pending' && (
-                        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => onDismissReport(rep.id)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
-                              isDark
-                                ? 'bg-white/[0.04] border-white/[0.1] text-slate-300 hover:bg-white/[0.08]'
-                                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
-                            }`}
-                          >
-                            <XCircle className="w-3.5 h-3.5" />
-                            <span>Dismiss Report</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => onDeleteReportedTarget(rep)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Remove Reported Content</span>
-                          </button>
-                        </div>
+                          <RefreshCw className={`w-3.5 h-3.5 ${aiModerationStatus.isScanning ? 'animate-spin' : ''}`} />
+                          <span>{aiModerationStatus.isScanning ? 'Reviewing...' : 'Review New Content'}</span>
+                        </button>
                       )}
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </article>
-        )}
+                  )}
+
+                  {/* Color-Coded Triage Status Summary Strip (Interactive Filter Cards) */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h2 className={`text-xs font-mono uppercase tracking-wider font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                        {isAdminUser ? '2. Report Triage Breakdown & Filters' : 'Report Status Breakdown'}
+                      </h2>
+                      <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                        Showing {filteredReports.length} of {reports.length} total reports
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setModStatusFilter('all')}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          modStatusFilter === 'all'
+                            ? isDark
+                              ? 'bg-sky-500/15 border-sky-500/50 text-white'
+                              : 'bg-sky-50 border-sky-400 text-slate-900'
+                            : isDark
+                            ? 'bg-[#090d18] border-[#161f33] text-slate-300 hover:border-slate-700'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-mono uppercase text-sky-400 font-bold">
+                          <span>All Reports</span>
+                          <Flag className="w-3.5 h-3.5" />
+                        </div>
+                        <div className="text-xl font-extrabold font-mono tabular-nums mt-1">
+                          {reports.length}
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">Complete moderation log</div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setModStatusFilter('pending')}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          modStatusFilter === 'pending'
+                            ? isDark
+                              ? 'bg-amber-500/20 border-amber-500/60 text-white'
+                              : 'bg-amber-50 border-amber-400 text-slate-900'
+                            : isDark
+                            ? 'bg-[#090d18] border-[#161f33] text-slate-300 hover:border-amber-500/40'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-amber-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-mono uppercase text-amber-400 font-bold">
+                          <span>Pending Triage</span>
+                          <Clock className="w-3.5 h-3.5" />
+                        </div>
+                        <div className="text-xl font-extrabold font-mono tabular-nums text-amber-400 mt-1">
+                          {pendingCount}
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">Awaiting admin action</div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setModStatusFilter('resolved')}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          modStatusFilter === 'resolved'
+                            ? isDark
+                              ? 'bg-emerald-500/20 border-emerald-500/60 text-white'
+                              : 'bg-emerald-50 border-emerald-400 text-slate-900'
+                            : isDark
+                            ? 'bg-[#090d18] border-[#161f33] text-slate-300 hover:border-emerald-500/40'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-emerald-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-mono uppercase text-emerald-400 font-bold">
+                          <span>Resolved</span>
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        </div>
+                        <div className="text-xl font-extrabold font-mono tabular-nums text-emerald-400 mt-1">
+                          {resolvedCount}
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">Content removed</div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setModStatusFilter('dismissed')}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          modStatusFilter === 'dismissed'
+                            ? isDark
+                              ? 'bg-slate-500/25 border-slate-400/60 text-white'
+                              : 'bg-slate-200/80 border-slate-400 text-slate-900'
+                            : isDark
+                            ? 'bg-[#090d18] border-[#161f33] text-slate-300 hover:border-slate-600'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-mono uppercase text-slate-400 font-bold">
+                          <span>Dismissed</span>
+                          <XCircle className="w-3.5 h-3.5" />
+                        </div>
+                        <div className="text-xl font-extrabold font-mono tabular-nums text-slate-400 mt-1">
+                          {dismissedCount}
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">Reviewed &amp; kept</div>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Secondary Source Filter Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          { id: 'all', label: 'All Sources' },
+                          { id: 'ai', label: 'AI Auto-Flagged' },
+                          { id: 'community', label: 'Community Flags' },
+                        ] as const
+                      ).map((src) => (
+                        <button
+                          key={src.id}
+                          type="button"
+                          onClick={() => setModSourceFilter(src.id)}
+                          className={`px-2.5 py-1.5 rounded-xl text-xs font-mono font-semibold border cursor-pointer transition-colors ${
+                            modSourceFilter === src.id
+                              ? isDark
+                                ? 'bg-white/15 text-white border-white/25'
+                                : 'bg-slate-800 text-white border-slate-800'
+                              : isDark
+                              ? 'bg-[#090d18] border-[#161f33] text-slate-400 hover:text-white'
+                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {src.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <span className="text-xs font-mono tabular-nums text-slate-400">
+                      {filteredReports.length} {filteredReports.length === 1 ? 'item' : 'items'} in view
+                    </span>
+                  </div>
+
+                  {/* Report Queue Cards */}
+                  {filteredReports.length === 0 ? (
+                    <div
+                      className={`p-8 rounded-2xl border text-center space-y-2 ${
+                        isDark ? 'bg-[#090d18] border-[#161f33]' : 'bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+                      <div className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                        No Flagged Items Match This Filter
+                      </div>
+                      <p className={`text-xs max-w-md mx-auto ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                        New debates and arguments are periodically reviewed by Gemini AI moderation, and community members can flag any item using the Report icon.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {filteredReports.map((rep) => {
+                        const status = rep.status || 'pending';
+                        const isAiFlag =
+                          rep.id.startsWith('mod_ai_') || Boolean(rep.details?.startsWith('[AI Moderation'));
+
+                        const statusBadge =
+                          status === 'resolved' ? (
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold uppercase tracking-wide ${
+                                isDark
+                                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                  : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                              }`}
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                              <span>RESOLVED · REMOVED</span>
+                            </span>
+                          ) : status === 'dismissed' ? (
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold uppercase tracking-wide ${
+                                isDark
+                                  ? 'bg-slate-500/15 border-slate-500/35 text-slate-300'
+                                  : 'bg-slate-100 border-slate-300 text-slate-700'
+                              }`}
+                            >
+                              <XCircle className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span>DISMISSED · KEPT</span>
+                            </span>
+                          ) : (
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold uppercase tracking-wide ${
+                                isDark
+                                  ? 'bg-amber-500/15 border-amber-500/45 text-amber-300'
+                                  : 'bg-amber-50 border-amber-300 text-amber-800'
+                              }`}
+                            >
+                              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                              <span>PENDING TRIAGE</span>
+                            </span>
+                          );
+
+                        return (
+                          <div
+                            key={rep.id}
+                            className={`p-4 rounded-xl border space-y-3 transition-colors ${
+                              status === 'pending'
+                                ? isDark
+                                  ? 'bg-[#0a0f1d] border-amber-500/30'
+                                  : 'bg-white border-amber-300/80'
+                                : isDark
+                                ? 'bg-[#090d18] border-[#161f33]'
+                                : 'bg-slate-50 border-slate-200'
+                            }`}
+                          >
+                            {/* Top Metadata & Status Badge Row */}
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                              <div className="flex flex-wrap items-center gap-2">
+                                {isAiFlag ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold text-[10px]">
+                                    <Sparkles className="w-3 h-3" />
+                                    <span>AI AUTO-FLAG</span>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/30 text-rose-300 font-bold text-[10px]">
+                                    <Flag className="w-3 h-3" />
+                                    <span>COMMUNITY REPORT</span>
+                                  </span>
+                                )}
+
+                                <span
+                                  className={`px-2 py-0.5 rounded-md font-bold uppercase text-[10px] border ${
+                                    isDark
+                                      ? 'bg-white/[0.04] border-white/[0.1] text-slate-200'
+                                      : 'bg-slate-100 border-slate-200 text-slate-700'
+                                  }`}
+                                >
+                                  {rep.targetType.replace('_', ' ')}
+                                </span>
+
+                                <span className="font-bold text-rose-400 uppercase text-[11px]">
+                                  Reason: {rep.reason.replace('_', ' ')}
+                                </span>
+
+                                <span aria-hidden="true" className="text-slate-600">·</span>
+                                <span className="text-slate-400 tabular-nums">
+                                  {formatRelativeTime(rep.createdAt)}
+                                </span>
+                              </div>
+
+                              {statusBadge}
+                            </div>
+
+                            {/* Reported Content Snippet */}
+                            <div
+                              className={`p-3 rounded-lg border text-xs leading-relaxed ${
+                                isDark
+                                  ? 'bg-[#050811] border-[#141c2e] text-slate-200'
+                                  : 'bg-slate-50 border-slate-200 text-slate-800'
+                              }`}
+                            >
+                              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1">
+                                Flagged Content Excerpt
+                              </div>
+                              <div className="italic">&ldquo;{rep.targetPreview}&rdquo;</div>
+                            </div>
+
+                            {/* AI or Reporter Notes */}
+                            {rep.details && (
+                              <div
+                                className={`px-3 py-2 rounded-lg border text-xs flex items-start gap-2 ${
+                                  isAiFlag
+                                    ? isDark
+                                      ? 'bg-sky-500/5 border-sky-500/20 text-slate-300'
+                                      : 'bg-sky-50/70 border-sky-200 text-slate-700'
+                                    : isDark
+                                    ? 'bg-white/[0.02] border-white/[0.06] text-slate-400'
+                                    : 'bg-white border-slate-200 text-slate-600'
+                                }`}
+                              >
+                                <Sparkles className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
+                                <div>
+                                  <strong className={isDark ? 'text-white' : 'text-slate-900'}>
+                                    {isAiFlag ? 'AI Triage Assessment: ' : 'Reporter Notes: '}
+                                  </strong>
+                                  <span>{rep.details}</span>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Triage Actions (Admin Only when Pending) */}
+                            {isAdminUser && status === 'pending' && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-[#161f33]">
+                                <span className="text-[11px] font-mono text-amber-400">
+                                  Action required · Choose to keep or remove target item
+                                </span>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => onDismissReport(rep.id)}
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
+                                      isDark
+                                        ? 'bg-white/[0.04] border-white/[0.1] text-slate-300 hover:bg-white/[0.08]'
+                                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    <XCircle className="w-3.5 h-3.5" />
+                                    <span>Dismiss Flag (Keep)</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => onDeleteReportedTarget(rep)}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Remove Content (Resolve)</span>
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </article>
+          );
+        })()}
       </div>
+
+      {/* Natural Content Ad Space on Editorial Pages (/about and /guidelines) */}
+      {(activePage === 'about' || activePage === 'guidelines') && (
+        <AdUnitCard
+          placement="content-page"
+          onOpenAdSettings={onOpenAdSettings}
+        />
+      )}
     </div>
   );
 };

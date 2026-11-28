@@ -5,7 +5,7 @@ import { InfoPageRoute } from './InfoPagesView';
 interface FooterProps {
   activePage: InfoPageRoute | null;
   onNavigateInfoPage: (page: InfoPageRoute) => void;
-  onNavigateMainFeed: (section: 'debates' | 'posts' | 'trending') => void;
+  onNavigateMainFeed: (section: 'debates' | 'posts' | 'trending' | 'profile') => void;
   onOpenAdSettings: () => void;
 }
 

@@ -1,0 +1,58 @@
+{
+  "id": "/",
+  "name": "evaad — Modern Debate Platform",
+  "short_name": "evaad",
+  "description": "A clean, modern debate platform where every voice gets equal opportunity.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "theme_color": "#02040a",
+  "background_color": "#02040a",
+  "categories": ["social", "news", "education"],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Debates Feed",
+      "short_name": "Debates",
+      "description": "Explore balanced FOR vs AGAINST debates",
+      "url": "/",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Trending Now",
+      "short_name": "Trending",
+      "description": "See trending debates and topics",
+      "url": "/trending",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Public Statements",
+      "short_name": "Posts",
+      "description": "Read and start debates on statements",
+      "url": "/posts",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

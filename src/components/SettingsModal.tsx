@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Author } from '../types';
+import { Author, AnonymousModerationReport, NotificationPreferences } from '../types';
 import { useTheme } from '../contexts/ThemeContext';
 import { useLanguage, SUPPORTED_LANGUAGES } from '../contexts/LanguageContext';
 import {
@@ -17,12 +17,18 @@ import {
   getPublicUsernameCooldownStatus,
   PUBLIC_USERNAME_COOLDOWN_DAYS,
 } from '../utils/anonymous';
+import { formatRelativeTime } from '../utils/format';
+import {
+  requestBrowserPushPermission,
+  isRunningInIframe,
+  PushDeliveryResult,
+} from '../utils/pushNotifications';
+import { DEFAULT_NOTIFICATION_PREFERENCES } from '../utils/storage';
 import { auth, signOut, signInWithPopup, googleProvider } from '../firebase';
 import {
   X,
   Moon,
   Sun,
-  Sparkles,
   CheckCircle2,
   XCircle,
   Loader2,
@@ -40,21 +46,52 @@ import {
   FileText,
   Mail,
   Flag,
+  Sparkles,
+  RefreshCw,
+  Activity,
+  Trash2,
+  AlertTriangle,
+  Bell,
+  Volume2,
+  Heart,
+  MessageCircle,
+  Quote,
+  Send,
 } from 'lucide-react';
 import { AdPreferences, getTopInterestTags } from '../utils/adPersonalization';
-import { InfoPageRoute } from './InfoPagesView';
+import { InfoPageRoute, AiModerationStatus } from './InfoPagesView';
 
 interface SettingsModalProps {
   isOpen: boolean;
   currentAuthor: Author;
   publicPostAuthor?: Author;
-  ambientEnabled: boolean;
-  initialTab?: 'debate' | 'post';
+  initialTab?: 'debate' | 'post' | 'notifications' | 'admin';
   adPreferences?: AdPreferences;
+  notificationPreferences?: NotificationPreferences;
+  onUpdateNotificationPreferences?: (prefs: NotificationPreferences) => void;
+  onClearAllNotifications?: () => void;
+  onTriggerTestPush?: () => Promise<PushDeliveryResult> | void;
+  onSendCustomPush?: (input: {
+    title: string;
+    body: string;
+    broadcastAll?: boolean;
+  }) => Promise<PushDeliveryResult>;
+  isAdminUser?: boolean;
+  adminEmail?: string | null;
+  reports?: AnonymousModerationReport[];
+  aiModerationStatus?: AiModerationStatus;
+  systemCounts?: {
+    debates: number;
+    arguments: number;
+    posts: number;
+    comments: number;
+  };
+  onRunAiModerationScan?: () => void;
+  onDismissReport?: (reportId: string) => void;
+  onDeleteReportedTarget?: (report: AnonymousModerationReport) => void;
   onClose: () => void;
   onUpdateAuthor: (debateAuthor: Author) => void;
   onUpdatePublicPostAuthor?: (publicAuthor: Author) => void;
-  onToggleAmbient: () => void;
   onTogglePersonalizedAds?: () => void;
   onResetAdInterests?: () => void;
   onNavigateInfoPage?: (page: InfoPageRoute) => void;
@@ -64,13 +101,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   currentAuthor,
   publicPostAuthor,
-  ambientEnabled,
   initialTab = 'debate',
   adPreferences,
+  notificationPreferences = DEFAULT_NOTIFICATION_PREFERENCES,
+  onUpdateNotificationPreferences,
+  onClearAllNotifications,
+  onTriggerTestPush,
+  onSendCustomPush,
+  isAdminUser = false,
+  adminEmail,
+  reports = [],
+  aiModerationStatus,
+  systemCounts,
+  onRunAiModerationScan,
+  onDismissReport,
+  onDeleteReportedTarget,
   onClose,
   onUpdateAuthor,
   onUpdatePublicPostAuthor,
-  onToggleAmbient,
   onTogglePersonalizedAds,
   onResetAdInterests,
   onNavigateInfoPage,
@@ -78,7 +126,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const { theme, toggleTheme, isDark } = useTheme();
   const { language, setLanguage, t, isBatchTranslating } = useLanguage();
 
-  const [activeIdentityTab, setActiveIdentityTab] = useState<'debate' | 'post'>(initialTab);
+  const [activeIdentityTab, setActiveIdentityTab] = useState<'debate' | 'post' | 'notifications' | 'admin'>(
+    initialTab === 'admin' && !isAdminUser ? 'debate' : initialTab
+  );
 
   // Anonymous Debate Handle State
   const [debateHandleInput, setDebateHandleInput] = useState(() =>
@@ -113,18 +163,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [customPushTitle, setCustomPushTitle] = useState('');
+  const [customPushBody, setCustomPushBody] = useState('');
+  const [customPushBroadcastAll, setCustomPushBroadcastAll] = useState(false);
+  const [isPushingCustom, setIsPushingCustom] = useState(false);
 
   const cooldownStatus = getPublicUsernameCooldownStatus(effectivePublicAuthor);
 
   useEffect(() => {
     if (isOpen) {
-      setActiveIdentityTab(initialTab);
+      setActiveIdentityTab(initialTab === 'admin' && !isAdminUser ? 'debate' : initialTab);
       setDebateHandleInput(cleanUsername(currentAuthor.handle));
       setRealNameInput(effectivePublicAuthor.name);
       setPublicHandleInput(cleanUsername(effectivePublicAuthor.handle));
       setStatusFeedback(null);
     }
-  }, [isOpen, initialTab, currentAuthor.handle, effectivePublicAuthor.name, effectivePublicAuthor.handle]);
+  }, [isOpen, initialTab, isAdminUser, currentAuthor.handle, effectivePublicAuthor.name, effectivePublicAuthor.handle]);
 
   // Debounced live availability check for Public Post @username
   useEffect(() => {
@@ -477,15 +531,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           )}
 
-          {/* Simple Switcher Tabs */}
-          <div className="grid grid-cols-2 gap-2 p-1 rounded-xl border border-slate-200 dark:border-[#182238] bg-slate-100/70 dark:bg-[#050811]">
+          {/* Simple Switcher Tabs (Admin tab strictly shown only to authenticated admin user) */}
+          <div
+            className={`grid ${
+              isAdminUser ? 'grid-cols-4' : 'grid-cols-3'
+            } gap-1.5 p-1 rounded-xl border border-slate-200 dark:border-[#182238] bg-slate-100/70 dark:bg-[#050811]`}
+          >
             <button
               type="button"
               onClick={() => {
                 setActiveIdentityTab('post');
                 setStatusFeedback(null);
               }}
-              className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeIdentityTab === 'post'
                   ? 'bg-sky-500 text-white shadow-xs'
                   : isDark
@@ -493,8 +551,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <MessageSquareText className="w-3.5 h-3.5" />
-              <span>Posts Profile</span>
+              <MessageSquareText className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Posts</span>
             </button>
 
             <button
@@ -503,7 +561,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 setActiveIdentityTab('debate');
                 setStatusFeedback(null);
               }}
-              className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeIdentityTab === 'debate'
                   ? 'bg-emerald-500 text-white shadow-xs'
                   : isDark
@@ -511,15 +569,776 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <EyeOff className="w-3.5 h-3.5" />
-              <span>Debate Handle (Anon)</span>
+              <EyeOff className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Debates</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveIdentityTab('notifications');
+                setStatusFeedback(null);
+              }}
+              className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                activeIdentityTab === 'notifications'
+                  ? 'bg-sky-500 text-white shadow-xs'
+                  : isDark
+                  ? 'text-slate-400 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Bell className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Alerts</span>
+            </button>
+
+            {isAdminUser && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveIdentityTab('admin');
+                  setStatusFeedback(null);
+                }}
+                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  activeIdentityTab === 'admin'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : isDark
+                    ? 'text-emerald-400/90 hover:text-emerald-300'
+                    : 'text-emerald-700 hover:text-emerald-900'
+                }`}
+              >
+                <Shield className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Admin</span>
+              </button>
+            )}
           </div>
 
           {/* =================================================================
-              TAB: ANONYMOUS DEBATE HANDLE
+              TAB: NOTIFICATIONS (What types of notifications user wants & alerts)
              ================================================================= */}
-          {activeIdentityTab === 'debate' ? (
+          {activeIdentityTab === 'notifications' ? (
+            <div
+              className={`p-4 rounded-2xl border space-y-4 ${
+                isDark ? 'bg-[#060913] border-[#192236]' : 'bg-slate-50/80 border-slate-200'
+              }`}
+            >
+              {/* 1. Master Notification Switch */}
+              <div
+                className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 ${
+                  isDark ? 'bg-[#090d1a] border-[#161f33]' : 'bg-white border-slate-200'
+                }`}
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="p-2 rounded-xl bg-sky-500/15 text-sky-400 shrink-0 mt-0.5">
+                    <Bell className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-sm font-bold">
+                      Enable Notifications
+                    </div>
+                    <p
+                      className={`text-[11px] leading-relaxed mt-0.5 ${
+                        isDark ? 'text-slate-400' : 'text-slate-500'
+                      }`}
+                    >
+                      Receive alerts for activity on your debates and posts.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = {
+                      ...notificationPreferences,
+                      masterEnabled: !notificationPreferences.masterEnabled,
+                    };
+                    onUpdateNotificationPreferences?.(next);
+                    setStatusFeedback({
+                      type: 'success',
+                      text: next.masterEnabled
+                        ? 'Notifications enabled.'
+                        : 'All notifications paused.',
+                    });
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-bold transition-all cursor-pointer shrink-0 border ${
+                    notificationPreferences.masterEnabled
+                      ? 'bg-emerald-500 text-white border-emerald-500 shadow-xs'
+                      : isDark
+                      ? 'bg-white/5 text-slate-400 border-white/10'
+                      : 'bg-slate-200 text-slate-600 border-slate-300'
+                  }`}
+                >
+                  {notificationPreferences.masterEnabled ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
+              {/* 2. Choose What Types of Notifications You Want */}
+              <div
+                className={`space-y-2 ${
+                  !notificationPreferences.masterEnabled ? 'opacity-50 pointer-events-none' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <label
+                    className={`text-xs font-mono uppercase tracking-wider font-bold ${
+                      isDark ? 'text-slate-300' : 'text-slate-700'
+                    }`}
+                  >
+                    Notification Types
+                  </label>
+                  <div className="flex items-center gap-2 text-[11px] font-mono">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateNotificationPreferences?.({
+                          ...notificationPreferences,
+                          debateComments: true,
+                          debateLikes: true,
+                          postComments: true,
+                          postLikes: true,
+                          postMentionsAndRefs: true,
+                        });
+                      }}
+                      className="text-sky-400 hover:underline cursor-pointer"
+                    >
+                      All
+                    </button>
+                    <span className="text-slate-500">·</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateNotificationPreferences?.({
+                          ...notificationPreferences,
+                          debateComments: true,
+                          debateLikes: false,
+                          postComments: true,
+                          postLikes: false,
+                          postMentionsAndRefs: true,
+                        });
+                        setStatusFeedback({
+                          type: 'success',
+                          text: 'Set to replies and mentions only (likes muted).',
+                        });
+                      }}
+                      className="text-sky-400 hover:underline cursor-pointer"
+                    >
+                      Replies only
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  className={`rounded-xl border divide-y ${
+                    isDark
+                      ? 'bg-[#090d1a] border-[#161f33] divide-[#141c30]'
+                      : 'bg-white border-slate-200 divide-slate-100'
+                  }`}
+                >
+                  {(
+                    [
+                      {
+                        key: 'debateComments' as const,
+                        label: 'Debate Arguments & Replies',
+                        desc: 'When someone argues FOR or AGAINST on your debate topics',
+                        icon: Scale,
+                        iconColor: 'text-sky-400',
+                      },
+                      {
+                        key: 'debateLikes' as const,
+                        label: 'Debate & Argument Likes',
+                        desc: 'When someone likes your debate topic or your argument',
+                        icon: Heart,
+                        iconColor: 'text-rose-400',
+                      },
+                      {
+                        key: 'postComments' as const,
+                        label: 'Post Comments & Replies',
+                        desc: 'When someone comments on your public posts',
+                        icon: MessageCircle,
+                        iconColor: 'text-sky-400',
+                      },
+                      {
+                        key: 'postLikes' as const,
+                        label: 'Post & Comment Likes',
+                        desc: 'When someone likes your public posts or comments',
+                        icon: Heart,
+                        iconColor: 'text-rose-400',
+                      },
+                      {
+                        key: 'postMentionsAndRefs' as const,
+                        label: 'Post Referenced in Debates',
+                        desc: 'When someone starts a debate quoting your post',
+                        icon: Quote,
+                        iconColor: 'text-amber-400',
+                      },
+                    ] as const
+                  ).map((item) => {
+                    const Icon = item.icon;
+                    const enabled = Boolean(notificationPreferences[item.key]);
+                    return (
+                      <div
+                        key={item.key}
+                        className="p-3 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <Icon className={`w-4 h-4 shrink-0 mt-0.5 ${item.iconColor}`} />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold">{item.label}</div>
+                            <p
+                              className={`text-[11px] leading-snug mt-0.5 ${
+                                isDark ? 'text-slate-400' : 'text-slate-500'
+                              }`}
+                            >
+                              {item.desc}
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateNotificationPreferences?.({
+                              ...notificationPreferences,
+                              [item.key]: !enabled,
+                            });
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold transition-all cursor-pointer shrink-0 border ${
+                            enabled
+                              ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                              : isDark
+                              ? 'bg-white/[0.04] text-slate-500 border-white/10'
+                              : 'bg-slate-100 text-slate-500 border-slate-200'
+                          }`}
+                        >
+                          {enabled ? 'Enabled' : 'Muted'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3. Delivery & Alert Channels */}
+              <div
+                className={`space-y-2 ${
+                  !notificationPreferences.masterEnabled ? 'opacity-50 pointer-events-none' : ''
+                }`}
+              >
+                <label
+                  className={`block text-xs font-mono uppercase tracking-wider font-bold ${
+                    isDark ? 'text-slate-300' : 'text-slate-700'
+                  }`}
+                >
+                  Delivery &amp; Sound Settings
+                </label>
+
+                <div
+                  className={`rounded-xl border divide-y ${
+                    isDark
+                      ? 'bg-[#090d1a] border-[#161f33] divide-[#141c30]'
+                      : 'bg-white border-slate-200 divide-slate-100'
+                  }`}
+                >
+                  {/* In-App Popup Banner */}
+                  <div className="p-3 flex items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <Bell className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-xs font-bold">In-App Popup Banner</div>
+                        <p
+                          className={`text-[11px] leading-snug mt-0.5 ${
+                            isDark ? 'text-slate-400' : 'text-slate-500'
+                          }`}
+                        >
+                          Show a brief toast alert at the top right when new activity arrives
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateNotificationPreferences?.({
+                          ...notificationPreferences,
+                          pushToastEnabled: !notificationPreferences.pushToastEnabled,
+                        });
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold transition-all cursor-pointer shrink-0 border ${
+                        notificationPreferences.pushToastEnabled
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                          : isDark
+                          ? 'bg-white/[0.04] text-slate-500 border-white/10'
+                          : 'bg-slate-100 text-slate-500 border-slate-200'
+                      }`}
+                    >
+                      {notificationPreferences.pushToastEnabled ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+
+                  {/* Notification Chime Sound */}
+                  <div className="p-3 flex items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <Volume2 className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-xs font-bold">Notification Sound</div>
+                        <p
+                          className={`text-[11px] leading-snug mt-0.5 ${
+                            isDark ? 'text-slate-400' : 'text-slate-500'
+                          }`}
+                        >
+                          Play a subtle audio chime when a new notification arrives
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateNotificationPreferences?.({
+                          ...notificationPreferences,
+                          soundEnabled: !notificationPreferences.soundEnabled,
+                        });
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold transition-all cursor-pointer shrink-0 border ${
+                        notificationPreferences.soundEnabled
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                          : isDark
+                          ? 'bg-white/[0.04] text-slate-500 border-white/10'
+                          : 'bg-slate-100 text-slate-500 border-slate-200'
+                      }`}
+                    >
+                      {notificationPreferences.soundEnabled ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+
+                  {/* Browser / Android System Push Alerts */}
+                  <div className="p-3 flex items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <Sparkles className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-xs font-bold">Browser &amp; Android Push Alerts</div>
+                        <p
+                          className={`text-[11px] leading-snug mt-0.5 ${
+                            isDark ? 'text-slate-400' : 'text-slate-500'
+                          }`}
+                        >
+                          System notifications when evaad is running in the background
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const nextVal = !notificationPreferences.browserPushEnabled;
+                        if (nextVal) {
+                          await requestBrowserPushPermission();
+                        }
+                        onUpdateNotificationPreferences?.({
+                          ...notificationPreferences,
+                          browserPushEnabled: nextVal,
+                        });
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold transition-all cursor-pointer shrink-0 border ${
+                        notificationPreferences.browserPushEnabled
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                          : isDark
+                          ? 'bg-white/[0.04] text-slate-500 border-white/10'
+                          : 'bg-slate-100 text-slate-500 border-slate-200'
+                      }`}
+                    >
+                      {notificationPreferences.browserPushEnabled ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4. Push a Custom Notification Now */}
+              {onSendCustomPush && (
+                <div
+                  className={`p-3.5 rounded-xl border space-y-2.5 ${
+                    isDark ? 'bg-[#090d1a] border-[#161f33]' : 'bg-white border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-mono uppercase tracking-wider font-bold text-emerald-400">
+                      Push a Notification Now
+                    </div>
+                    {isAdminUser && (
+                      <span className="text-[10px] font-mono text-sky-400">
+                        Admin Broadcast Enabled
+                      </span>
+                    )}
+                  </div>
+
+                  <input
+                    type="text"
+                    value={customPushTitle}
+                    onChange={(e) => setCustomPushTitle(e.target.value)}
+                    placeholder="Notification title (e.g. Breaking Debate on evaad)"
+                    maxLength={120}
+                    className={`w-full px-3 py-2 rounded-lg text-xs border outline-none ${
+                      isDark
+                        ? 'bg-[#050811] border-[#1a243d] text-white placeholder:text-slate-500 focus:border-sky-500'
+                        : 'bg-slate-50 border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-sky-500'
+                    }`}
+                  />
+
+                  <textarea
+                    value={customPushBody}
+                    onChange={(e) => setCustomPushBody(e.target.value)}
+                    placeholder="Write the message you want to push..."
+                    rows={2}
+                    maxLength={300}
+                    className={`w-full px-3 py-2 rounded-lg text-xs border outline-none resize-none ${
+                      isDark
+                        ? 'bg-[#050811] border-[#1a243d] text-white placeholder:text-slate-500 focus:border-sky-500'
+                        : 'bg-slate-50 border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-sky-500'
+                    }`}
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {isAdminUser ? (
+                      <label className="inline-flex items-center gap-2 text-xs cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={customPushBroadcastAll}
+                          onChange={(e) => setCustomPushBroadcastAll(e.target.checked)}
+                          className="rounded border-slate-600 accent-emerald-500"
+                        />
+                        <span className={isDark ? 'text-slate-300' : 'text-slate-700'}>
+                          Broadcast live to all users (Firestore)
+                        </span>
+                      </label>
+                    ) : (
+                      <span className="text-[11px] text-slate-400">
+                        Triggers live banner, chime &amp; OS notification panel
+                      </span>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={isPushingCustom || (!customPushTitle.trim() && !customPushBody.trim())}
+                      onClick={async () => {
+                        setIsPushingCustom(true);
+                        try {
+                          const delivery = await onSendCustomPush({
+                            title: customPushTitle.trim() || 'evaad — Live Update',
+                            body: customPushBody.trim() || customPushTitle.trim(),
+                            broadcastAll: isAdminUser && customPushBroadcastAll,
+                          });
+                          setCustomPushTitle('');
+                          setCustomPushBody('');
+                          setStatusFeedback({
+                            type: 'success',
+                            text: delivery.delivered
+                              ? isAdminUser && customPushBroadcastAll
+                                ? 'Broadcast pushed to OS notification panel and all active users.'
+                                : 'Notification delivered to your device OS notification panel.'
+                              : isRunningInIframe()
+                              ? 'Notification shown in-app. Open the app in a standalone browser tab or installed PWA for OS panel alerts.'
+                              : 'Notification shown in-app. Allow browser notification permission for OS panel alerts.',
+                          });
+                        } finally {
+                          setIsPushingCustom(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-bold text-white bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>{isPushingCustom ? 'Pushing...' : 'Push Notification'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Quick Test Push & Clear History Actions */}
+              <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                {onTriggerTestPush && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await requestBrowserPushPermission();
+                      const delivery = await onTriggerTestPush();
+                      setStatusFeedback({
+                        type: 'success',
+                        text:
+                          delivery && delivery.delivered
+                            ? 'Live notification delivered to your device OS notification panel.'
+                            : isRunningInIframe()
+                            ? 'Live notification shown in-app. Open in a full browser tab or PWA for OS panel alerts.'
+                            : 'Live notification shown in-app. Allow browser notifications to see it in your OS panel.',
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-bold text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 transition-colors cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Quick Test Push</span>
+                  </button>
+                )}
+
+                {onClearAllNotifications && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClearAllNotifications();
+                      setStatusFeedback({
+                        type: 'success',
+                        text: 'All notification history cleared.',
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-semibold text-rose-400 hover:bg-rose-500/10 border border-rose-500/25 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Clear Notification History</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : isAdminUser && activeIdentityTab === 'admin' ? (
+            <div
+              className={`p-4 rounded-2xl border space-y-4 ${
+                isDark ? 'bg-[#060913] border-[#192236]' : 'bg-slate-50/80 border-slate-200'
+              }`}
+            >
+              {/* 1. System Health Section */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider font-bold text-emerald-400">
+                    <Activity className="w-3.5 h-3.5" />
+                    <span>System Health &amp; Telemetry</span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono font-bold text-emerald-400">
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span>ALL SYSTEMS NOMINAL</span>
+                  </span>
+                </div>
+
+                <div
+                  className={`p-3 rounded-xl border space-y-2 text-xs font-mono ${
+                    isDark ? 'bg-[#090d18] border-[#161f33]' : 'bg-white border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Firestore Realtime Sync</span>
+                    <span className="text-emerald-400 font-bold">Connected · Active</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Admin Identity</span>
+                    <span className="text-sky-400 font-bold truncate max-w-[200px]">
+                      {adminEmail || 'chandra.oms@gmail.com'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Android Native Package</span>
+                    <span className="text-emerald-400 font-bold">v1.0.0 · Ready (/evaad.apk)</span>
+                  </div>
+
+                  {systemCounts && (
+                    <div className="grid grid-cols-4 gap-1.5 pt-2 border-t border-slate-200/70 dark:border-[#161f33] text-center">
+                      {[
+                        { label: 'Debates', value: systemCounts.debates, color: 'text-sky-400' },
+                        { label: 'Args', value: systemCounts.arguments, color: 'text-indigo-400' },
+                        { label: 'Posts', value: systemCounts.posts, color: 'text-emerald-400' },
+                        { label: 'Replies', value: systemCounts.comments, color: 'text-amber-400' },
+                      ].map((item) => (
+                        <div
+                          key={item.label}
+                          className={`p-1.5 rounded-lg border ${
+                            isDark ? 'bg-[#050811] border-[#141c2e]' : 'bg-slate-50 border-slate-200'
+                          }`}
+                        >
+                          <div className={`text-sm font-extrabold tabular-nums ${item.color}`}>
+                            {item.value}
+                          </div>
+                          <div className="text-[10px] text-slate-400">{item.label}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 2. AI Moderation Status Section */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider font-bold text-sky-400">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Gemini AI Moderation Status</span>
+                  </div>
+                  {onRunAiModerationScan && (
+                    <button
+                      type="button"
+                      disabled={aiModerationStatus?.isScanning}
+                      onClick={onRunAiModerationScan}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                        isDark
+                          ? 'bg-sky-500/15 border-sky-500/30 text-sky-300 hover:bg-sky-500/25'
+                          : 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
+                      }`}
+                    >
+                      <RefreshCw
+                        className={`w-3 h-3 ${aiModerationStatus?.isScanning ? 'animate-spin' : ''}`}
+                      />
+                      <span>{aiModerationStatus?.isScanning ? 'Scanning...' : 'Run Scan Now'}</span>
+                    </button>
+                  )}
+                </div>
+
+                <div
+                  className={`p-3 rounded-xl border space-y-2 text-xs font-mono ${
+                    isDark ? 'bg-[#090d18] border-[#161f33]' : 'bg-white border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Engine State</span>
+                    <span className="text-emerald-400 font-bold">
+                      {aiModerationStatus?.isScanning ? 'Scanning Queue...' : 'Periodic Review Active'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between tabular-nums">
+                    <span className="text-slate-400">Items Screened</span>
+                    <span className={isDark ? 'text-white font-bold' : 'text-slate-900 font-bold'}>
+                      {aiModerationStatus?.scannedCount ?? 0} / {aiModerationStatus?.totalCount ?? 0}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between tabular-nums">
+                    <span className="text-slate-400">AI Auto-Flagged</span>
+                    <span className="text-amber-400 font-bold">
+                      {aiModerationStatus?.aiFlaggedCount ?? 0}
+                    </span>
+                  </div>
+                  {aiModerationStatus?.lastScannedAt && (
+                    <div className="flex items-center justify-between tabular-nums">
+                      <span className="text-slate-400">Last Scan Pass</span>
+                      <span className="text-slate-300">
+                        {formatRelativeTime(aiModerationStatus.lastScannedAt)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 3. Recent Moderation Logs Section */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider font-bold text-amber-400">
+                    <Flag className="w-3.5 h-3.5" />
+                    <span>Recent Moderation Logs ({reports.length})</span>
+                  </div>
+                  {onNavigateInfoPage && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onNavigateInfoPage('moderation');
+                      }}
+                      className="text-[11px] font-mono font-bold text-sky-400 hover:text-sky-300 cursor-pointer"
+                    >
+                      Open Full Triage →
+                    </button>
+                  )}
+                </div>
+
+                {reports.length === 0 ? (
+                  <div
+                    className={`p-4 rounded-xl border text-center text-xs ${
+                      isDark ? 'bg-[#090d18] border-[#161f33] text-slate-400' : 'bg-white border-slate-200 text-slate-500'
+                    }`}
+                  >
+                    No moderation reports logged yet. Queue is clean.
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1 custom-comments-scrollbar">
+                    {reports.slice(0, 6).map((rep) => {
+                      const status = rep.status || 'pending';
+                      const isAiFlag =
+                        rep.id.startsWith('mod_ai_') || Boolean(rep.details?.startsWith('[AI Moderation'));
+
+                      return (
+                        <div
+                          key={rep.id}
+                          className={`p-2.5 rounded-xl border space-y-1.5 text-xs ${
+                            isDark ? 'bg-[#090d18] border-[#161f33]' : 'bg-white border-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className={`px-1.5 py-0.5 rounded font-bold uppercase ${
+                                  isAiFlag
+                                    ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                                    : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                                }`}
+                              >
+                                {isAiFlag ? 'AI' : 'USER'}
+                              </span>
+                              <span className="font-bold text-rose-400 uppercase truncate">
+                                {rep.reason.replace('_', ' ')}
+                              </span>
+                              <span className="text-slate-500 tabular-nums shrink-0">
+                                · {formatRelativeTime(rep.createdAt)}
+                              </span>
+                            </div>
+
+                            {status === 'resolved' ? (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-bold uppercase shrink-0">
+                                <CheckCircle2 className="w-2.5 h-2.5" />
+                                <span>Resolved</span>
+                              </span>
+                            ) : status === 'dismissed' ? (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-500/15 border border-slate-500/30 text-slate-300 font-bold uppercase shrink-0">
+                                <XCircle className="w-2.5 h-2.5" />
+                                <span>Dismissed</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 font-bold uppercase shrink-0">
+                                <AlertTriangle className="w-2.5 h-2.5" />
+                                <span>Pending</span>
+                              </span>
+                            )}
+                          </div>
+
+                          <div
+                            className={`text-[11px] line-clamp-2 italic ${
+                              isDark ? 'text-slate-300' : 'text-slate-700'
+                            }`}
+                          >
+                            &ldquo;{rep.targetPreview}&rdquo;
+                          </div>
+
+                          {status === 'pending' && (onDismissReport || onDeleteReportedTarget) && (
+                            <div className="flex items-center justify-end gap-1.5 pt-1">
+                              {onDismissReport && (
+                                <button
+                                  type="button"
+                                  onClick={() => onDismissReport(rep.id)}
+                                  className={`px-2 py-1 rounded-lg text-[10px] font-mono font-semibold border cursor-pointer ${
+                                    isDark
+                                      ? 'bg-white/[0.04] border-white/10 text-slate-300 hover:bg-white/[0.08]'
+                                      : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                                  }`}
+                                >
+                                  Dismiss
+                                </button>
+                              )}
+                              {onDeleteReportedTarget && (
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteReportedTarget(rep)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-mono font-bold cursor-pointer"
+                                >
+                                  <Trash2 className="w-2.5 h-2.5" />
+                                  <span>Remove</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : activeIdentityTab === 'debate' ? (
             <div
               className={`p-4 rounded-2xl border space-y-4 ${
                 isDark ? 'bg-[#060913] border-[#192236]' : 'bg-slate-50/80 border-slate-200'
@@ -867,36 +1686,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               >
                 <Sun className="w-4 h-4 text-amber-500" />
                 <span>{t('lightMode')}</span>
-              </button>
-            </div>
-
-            {/* Ambient Glow Toggle */}
-            <div
-              className={`mt-3 p-3 rounded-xl border flex items-center justify-between ${
-                isDark ? 'bg-white/[0.02] border-[#182030]' : 'bg-slate-50 border-slate-200'
-              }`}
-            >
-              <div className="flex items-center gap-2.5">
-                <Sparkles className="w-4 h-4 text-sky-400" />
-                <div>
-                  <div className="text-xs font-bold">{t('subtleAmbientGlow')}</div>
-                  <div className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                    {t('ambientDesc')}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onToggleAmbient}
-                className={`px-3 py-1 rounded-full text-xs font-mono font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  ambientEnabled
-                    ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
-                    : isDark
-                    ? 'bg-white/5 text-slate-400 border border-transparent'
-                    : 'bg-slate-200 text-slate-600 border border-transparent'
-                }`}
-              >
-                {ambientEnabled ? t('enabled') : t('disabled')}
               </button>
             </div>
           </div>

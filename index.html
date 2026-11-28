@@ -1,32 +1,267 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>evaad — Debates</title>
-    <meta name="description" content="A clean, modern debate platform where every voice gets equal opportunity." />
-    <meta property="og:title" content="evaad — Debates" />
-    <meta property="og:description" content="A clean, modern debate platform where every voice gets equal opportunity." />
-    <meta property="og:type" content="website" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#02040a" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="evaad" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg?v=4" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png?v=4" />
-    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-512x512.png?v=4" />
-    <link rel="shortcut icon" href="/favicon.png?v=4" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8666838424059257"
-     crossorigin="anonymous"></script>
+    <meta name="application-name" content="evaad" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>evaad — Structured Public Debates &amp; Perspectives</title>
+    <meta
+      name="description"
+      content="evaad is a structured public debate platform where people explore two-sided FOR vs AGAINST arguments on technology, policy, career, and culture."
+    />
+    <meta property="og:title" content="evaad — Structured Public Debates &amp; Perspectives" />
+    <meta
+      property="og:description"
+      content="Explore balanced FOR vs AGAINST perspectives and structured community debates on evaad."
+    />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title="evaad — Structured Public Debates Feed"
+      href="/feed.xml"
+    />
+
+    <!--
+      Official Google AdSense Site Verification & Script
+      Loaded asynchronously once in <head> so SPA route transitions never reload it.
+      Publisher ID: ca-pub-8666838424059257
+    -->
+    <meta name="google-adsense-account" content="ca-pub-8666838424059257" />
+    <script
+      async
+      src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8666838424059257"
+      crossorigin="anonymous"
+      data-evaad-adsense="true"
+    ></script>
   </head>
-  <body>
-    <div id="root"></div>
+  <body class="bg-[#02040a] text-white antialiased">
+    <div id="root">
+      <!--
+        Pre-rendered semantic feed markup for initial HTML crawlers and Google AdSense In-feed page scanner.
+        Automatically hydrated/replaced by React when /src/main.tsx mounts.
+      -->
+      <header class="border-b border-[#141928] bg-[#060810] px-4 py-3">
+        <div class="max-w-6xl mx-auto flex items-center justify-between">
+          <a href="/" class="text-xl font-black tracking-tight text-white">evaad</a>
+          <nav aria-label="Primary Navigation" class="flex items-center gap-4 text-xs text-slate-300">
+            <a href="/">Debates</a>
+            <a href="/posts">Posts</a>
+            <a href="/trending">Trending Now</a>
+            <a href="/about">About</a>
+            <a href="/guidelines">Guidelines</a>
+            <a href="/privacy">Privacy</a>
+          </nav>
+        </div>
+      </header>
+
+      <main class="max-w-6xl mx-auto px-4 py-6">
+        <section aria-label="Featured Public Debates" class="mb-4">
+          <h1 class="text-lg font-bold text-white mb-1">evaad — Structured Public Debates Feed</h1>
+          <p class="text-xs text-slate-400">
+            Explore real-time two-sided FOR vs AGAINST debates across India, technology, career, economy, and society.
+          </p>
+        </section>
+
+        <section
+          role="feed"
+          aria-label="Debates Feed"
+          class="feed-list evaad-feed-list divide-y divide-[#141928] border border-[#141928] rounded-2xl bg-[#060810]"
+        >
+          <article class="feed-item post-item p-4">
+            <header class="feed-item-header flex items-center gap-2 text-xs text-slate-400 mb-1.5">
+              <span class="font-medium text-slate-300">u/curious_caterpillar_89</span>
+              <span>·</span>
+              <time datetime="2026-10-31T04:00:00Z">42m ago</time>
+              <span>·</span>
+              <span>#CULTURE #DATA #INDIA</span>
+            </header>
+            <div class="feed-item-body">
+              <h2 class="feed-item-title text-base font-bold text-white mb-1.5">
+                <a href="/?debate=debate_india_vegetarianism">
+                  Does official NFHS survey data prove that India being a predominantly vegetarian country is an urban myth?
+                </a>
+              </h2>
+              <p class="feed-item-excerpt text-sm text-slate-300 mb-2">
+                NFHS-5 survey data indicates over 71% of Indian adults report consuming meat, poultry, fish, or eggs, while per-capita meat intake remains around 4.5 kg/year. Explore both FOR and AGAINST perspectives.
+              </p>
+            </div>
+            <footer class="feed-item-footer text-xs text-slate-400">
+              <span>1.8k FOR (56%) · 1.4k AGAINST (44%) · 24.8k views</span>
+            </footer>
+          </article>
+
+          <article class="feed-item post-item p-4">
+            <header class="feed-item-header flex items-center gap-2 text-xs text-slate-400 mb-1.5">
+              <span class="font-medium text-slate-300">u/throwaway_delhi_coder</span>
+              <span>·</span>
+              <time datetime="2026-10-31T03:00:00Z">1h ago</time>
+              <span>·</span>
+              <span>#CAREER #STARTUPS #INDIA</span>
+            </header>
+            <div class="feed-item-body">
+              <h2 class="feed-item-title text-base font-bold text-white mb-1.5">
+                <a href="/?debate=debate_70_hour_workweek">
+                  Is a 70-hour work week necessary for India to become a developed economy, or is it toxic exploitation disguised as patriotism?
+                </a>
+              </h2>
+              <p class="feed-item-excerpt text-sm text-slate-300 mb-2">
+                Debating whether extended working hours accelerate national industrial growth or mask unpaid overtime, burnout, and weak hourly productivity.
+              </p>
+            </div>
+            <footer class="feed-item-footer text-xs text-slate-400">
+              <span>680 FOR (26%) · 1.9k AGAINST (74%) · 19.5k views</span>
+            </footer>
+          </article>
+
+          <article class="feed-item post-item p-4">
+            <header class="feed-item-header flex items-center gap-2 text-xs text-slate-400 mb-1.5">
+              <span class="font-medium text-slate-300">u/silkboard_survivor_99</span>
+              <span>·</span>
+              <time datetime="2026-10-31T01:00:00Z">3h ago</time>
+              <span>·</span>
+              <span>#LIFESTYLE #BANGALORE #CITIES</span>
+            </header>
+            <div class="feed-item-body">
+              <h2 class="feed-item-title text-base font-bold text-white mb-1.5">
+                <a href="/?debate=debate_tier1_vs_tier2">
+                  Are people wasting their prime youth paying ₹45k rent and breathing toxic smog in Bangalore/Delhi instead of moving to Tier-2 cities?
+                </a>
+              </h2>
+              <p class="feed-item-excerpt text-sm text-slate-300 mb-2">
+                Weighing the high cost of living, traffic congestion, and air quality in Tier-1 metros against career density, peer networks, and Tier-2 remote work opportunities.
+              </p>
+            </div>
+            <footer class="feed-item-footer text-xs text-slate-400">
+              <span>1.3k FOR (58%) · 940 AGAINST (42%) · 16.2k views</span>
+            </footer>
+          </article>
+
+          <article class="feed-item post-item p-4">
+            <header class="feed-item-header flex items-center gap-2 text-xs text-slate-400 mb-1.5">
+              <span class="font-medium text-slate-300">u/midnight_swiggy_fiend</span>
+              <span>·</span>
+              <time datetime="2026-10-30T23:00:00Z">5h ago</time>
+              <span>·</span>
+              <span>#CONSUMER #STARTUPS #TECH</span>
+            </header>
+            <div class="feed-item-body">
+              <h2 class="feed-item-title text-base font-bold text-white mb-1.5">
+                <a href="/?debate=debate_delivery_platform_fees">
+                  Has quick-commerce transformed from convenient service into a gouging racket of hidden platform fees and exploited gig riders?
+                </a>
+              </h2>
+              <p class="feed-item-excerpt text-sm text-slate-300 mb-2">
+                Examining dark-store unit economics, surge/handling charges, menu markups, and delivery partner livelihoods across 10-minute delivery apps.
+              </p>
+            </div>
+            <footer class="feed-item-footer text-xs text-slate-400">
+              <span>1.5k FOR (71%) · 620 AGAINST (29%) · 14.1k views</span>
+            </footer>
+          </article>
+
+          <article class="feed-item post-item p-4">
+            <header class="feed-item-header flex items-center gap-2 text-xs text-slate-400 mb-1.5">
+              <span class="font-medium text-slate-300">u/tech_pleb_blr</span>
+              <span>·</span>
+              <time datetime="2026-10-30T20:00:00Z">8h ago</time>
+              <span>·</span>
+              <span>#EDUCATION #TECH #STUDENTS</span>
+            </header>
+            <div class="feed-item-body">
+              <h2 class="feed-item-title text-base font-bold text-white mb-1.5">
+                <a href="/?debate=debate_engineering_degree_scam">
+                  Is paying ₹15–25 Lakhs for a tier-3 private engineering degree an outright financial scam in the era of generative AI?
+                </a>
+              </h2>
+              <p class="feed-item-excerpt text-sm text-slate-300 mb-2">
+                Comparing traditional four-year private engineering tuition and campus placements against modern AI-assisted software engineering and proof-of-work portfolios.
+              </p>
+            </div>
+            <footer class="feed-item-footer text-xs text-slate-400">
+              <span>1.2k FOR (70%) · 510 AGAINST (30%) · 12.4k views</span>
+            </footer>
+          </article>
+
+          <article class="feed-item post-item p-4">
+            <header class="feed-item-header flex items-center gap-2 text-xs text-slate-400 mb-1.5">
+              <span class="font-medium text-slate-300">u/rational_redditor_01</span>
+              <span>·</span>
+              <time datetime="2026-10-30T16:00:00Z">12h ago</time>
+              <span>·</span>
+              <span>#POLITICS #CONSTITUTION #INDIA</span>
+            </header>
+            <div class="feed-item-body">
+              <h2 class="feed-item-title text-base font-bold text-white mb-1.5">
+                <a href="/?debate=debate_ucc">
+                  Should India implement a Uniform Civil Code replacing faith-based personal family laws with common civil rights?
+                </a>
+              </h2>
+              <p class="feed-item-excerpt text-sm text-slate-300 mb-2">
+                Constitutional and legal debate over harmonizing marriage, divorce, inheritance, and adoption laws across all communities while respecting diversity.
+              </p>
+            </div>
+            <footer class="feed-item-footer text-xs text-slate-400">
+              <span>890 FOR (52%) · 810 AGAINST (48%) · 10.9k views</span>
+            </footer>
+          </article>
+
+          <article class="feed-item post-item p-4">
+            <header class="feed-item-header flex items-center gap-2 text-xs text-slate-400 mb-1.5">
+              <span class="font-medium text-slate-300">u/fintech_insider_in</span>
+              <span>·</span>
+              <time datetime="2026-10-30T14:00:00Z">14h ago</time>
+              <span>·</span>
+              <span>#FINTECH #ECONOMY #INDIA</span>
+            </header>
+            <div class="feed-item-body">
+              <h2 class="feed-item-title text-base font-bold text-white mb-1.5">
+                <a href="/?debate=debate_upi_mdr_charges">
+                  Should UPI introduce a small merchant discount rate (MDR) on transactions above ₹5,000 to keep India's payment infrastructure sustainable?
+                </a>
+              </h2>
+              <p class="text-sm text-slate-300 mb-2 feed-item-excerpt">
+                Analyzing whether zero-MDR digital public infrastructure should remain state-subsidized or allow sustainable network fees for large merchant transactions.
+              </p>
+            </div>
+            <footer class="feed-item-footer text-xs text-slate-400">
+              <span>740 FOR (46%) · 880 AGAINST (54%) · 9.6k views</span>
+            </footer>
+          </article>
+
+          <article class="feed-item post-item p-4">
+            <header class="feed-item-header flex items-center gap-2 text-xs text-slate-400 mb-1.5">
+              <span class="font-medium text-slate-300">u/grid_watcher_404</span>
+              <span>·</span>
+              <time datetime="2026-10-30T11:00:00Z">17h ago</time>
+              <span>·</span>
+              <span>#CLIMATE #TECH #INDIA</span>
+            </header>
+            <div class="feed-item-body">
+              <h2 class="feed-item-title text-base font-bold text-white mb-1.5">
+                <a href="/?debate=debate_ev_subsidy_india">
+                  Are electric vehicles in India truly green when over 70% of national grid electricity is still generated by coal thermal plants?
+                </a>
+              </h2>
+              <p class="feed-item-excerpt text-sm text-slate-300 mb-2">
+                Evaluating lifecycle carbon emissions, urban air quality benefits, and public subsidies for electric cars and two-wheelers versus hybrid and metro rail expansion.
+              </p>
+            </div>
+            <footer class="feed-item-footer text-xs text-slate-400">
+              <span>920 FOR (55%) · 760 AGAINST (45%) · 8.8k views</span>
+            </footer>
+          </article>
+        </section>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

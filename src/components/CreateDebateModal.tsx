@@ -46,6 +46,7 @@ export const CreateDebateModal: React.FC<CreateDebateModalProps> = ({
   const [selectedTags, setSelectedTags] = useState<string[]>(['POLITICS', 'INDIA']);
   const [customTag, setCustomTag] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [videoUrl, setVideoUrl] = useState('');
   const [imageCaption, setImageCaption] = useState('');
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [selectedRefPost, setSelectedRefPost] = useState<SocialPost | null>(null);
@@ -116,6 +117,17 @@ export const CreateDebateModal: React.FC<CreateDebateModalProps> = ({
   const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (file.type.startsWith('video/')) {
+        if (file.size > 15 * 1024 * 1024) {
+          setError('Video file is too large (max 15MB). Paste a video URL for larger clips.');
+          return;
+        }
+        const objectUrl = URL.createObjectURL(file);
+        setVideoUrl(objectUrl);
+        setImageUrl('');
+        setError('');
+        return;
+      }
       if (file.size > 8 * 1024 * 1024) {
         setError('Image file is too large (max 8MB).');
         return;
@@ -145,10 +157,12 @@ export const CreateDebateModal: React.FC<CreateDebateModalProps> = ({
           } else {
             setImageUrl(rawDataUrl);
           }
+          setVideoUrl('');
           setError('');
         };
         img.onerror = () => {
           setImageUrl(rawDataUrl);
+          setVideoUrl('');
           setError('');
         };
         img.src = rawDataUrl;
@@ -159,6 +173,7 @@ export const CreateDebateModal: React.FC<CreateDebateModalProps> = ({
 
   const handleRemoveImage = () => {
     setImageUrl('');
+    setVideoUrl('');
     setImageCaption('');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -189,6 +204,11 @@ export const CreateDebateModal: React.FC<CreateDebateModalProps> = ({
       return;
     }
 
+    const trimmedMediaUrl = imageUrl.trim();
+    const isPastedVideo =
+      !videoUrl &&
+      /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(trimmedMediaUrl);
+
     const newDebate: Debate = {
       id: 'debate_' + Date.now().toString(36),
       title: title.trim(),
@@ -198,7 +218,12 @@ export const CreateDebateModal: React.FC<CreateDebateModalProps> = ({
       againstVotes: 0,
       views: 1,
       likes: 1,
-      ...(imageUrl.trim() ? { imageUrl: imageUrl.trim() } : {}),
+      ...(trimmedMediaUrl && !isPastedVideo ? { imageUrl: trimmedMediaUrl } : {}),
+      ...(videoUrl.trim()
+        ? { videoUrl: videoUrl.trim() }
+        : isPastedVideo
+        ? { videoUrl: trimmedMediaUrl }
+        : {}),
       ...(imageCaption.trim() ? { imageCaption: imageCaption.trim() } : {}),
       ...(selectedRefPost ? { referencePost: socialPostToEmbed(selectedRefPost) } : {}),
       createdAt: new Date().toISOString(),
@@ -207,6 +232,7 @@ export const CreateDebateModal: React.FC<CreateDebateModalProps> = ({
     onCreateDebate(newDebate);
     setTitle('');
     setImageUrl('');
+    setVideoUrl('');
     setImageCaption('');
     setSelectedRefPost(null);
     setShowUrlInput(false);
@@ -421,7 +447,7 @@ export const CreateDebateModal: React.FC<CreateDebateModalProps> = ({
             />
           </div>
 
-          {/* Image Attachment Option */}
+          {/* Image or Video Attachment Option */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label
@@ -429,9 +455,9 @@ export const CreateDebateModal: React.FC<CreateDebateModalProps> = ({
                   isDark ? 'text-slate-300' : 'text-slate-700'
                 }`}
               >
-                {t('attachImage')}
+                Attach Photo or Video (Optional)
               </label>
-              {!imageUrl && (
+              {!imageUrl && !videoUrl && (
                 <button
                   type="button"
                   onClick={() => setShowUrlInput(!showUrlInput)}
@@ -440,28 +466,37 @@ export const CreateDebateModal: React.FC<CreateDebateModalProps> = ({
                   }`}
                 >
                   <Link className="w-3 h-3" />
-                  <span>{showUrlInput ? 'Upload file instead' : 'Or paste URL'}</span>
+                  <span>{showUrlInput ? 'Upload file instead' : 'Or paste photo/video URL'}</span>
                 </button>
               )}
             </div>
 
-            {imageUrl ? (
+            {imageUrl || videoUrl ? (
               <div
                 className={`relative rounded-xl border p-2 flex flex-col gap-2 ${
                   isDark ? 'border-[#1b253b] bg-black/80' : 'border-slate-200 bg-slate-50'
                 }`}
               >
-                <div className="relative max-h-48 overflow-hidden rounded-lg">
-                  <img
-                    src={imageUrl}
-                    alt="Debate graphic preview"
-                    className="w-full h-auto max-h-48 object-cover rounded-lg"
-                  />
+                <div className="relative max-h-48 overflow-hidden rounded-lg bg-black">
+                  {videoUrl ? (
+                    <video
+                      src={videoUrl}
+                      controls
+                      playsInline
+                      className="w-full max-h-48 object-contain rounded-lg"
+                    />
+                  ) : (
+                    <img
+                      src={imageUrl}
+                      alt="Debate media preview"
+                      className="w-full h-auto max-h-48 object-cover rounded-lg"
+                    />
+                  )}
                   <button
                     type="button"
                     onClick={handleRemoveImage}
                     className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/80 hover:bg-rose-900/90 text-rose-300 border border-rose-800 transition-colors cursor-pointer"
-                    title="Remove image"
+                    title="Remove media"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -470,7 +505,7 @@ export const CreateDebateModal: React.FC<CreateDebateModalProps> = ({
                   type="text"
                   value={imageCaption}
                   onChange={(e) => setImageCaption(e.target.value)}
-                  placeholder="Optional graphic caption or data source"
+                  placeholder="Optional photo/video caption or context"
                   className={`w-full rounded-lg px-3 py-1.5 text-xs focus:outline-none ${
                     isDark
                       ? 'bg-[#070b14] border border-[#141928] text-white placeholder-slate-500 focus:border-slate-500'
@@ -484,7 +519,7 @@ export const CreateDebateModal: React.FC<CreateDebateModalProps> = ({
                   type="url"
                   value={imageUrl}
                   onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="Paste image or graph URL (https://...)"
+                  placeholder="Paste photo or MP4 video URL (https://...)"
                   className={`w-full rounded-xl px-3.5 py-2 text-xs focus:outline-none ${
                     isDark
                       ? 'bg-black border border-[#141928] text-white placeholder-slate-500 focus:border-slate-500'
@@ -498,7 +533,7 @@ export const CreateDebateModal: React.FC<CreateDebateModalProps> = ({
                   type="file"
                   ref={fileInputRef}
                   onChange={handleImageFileChange}
-                  accept="image/*"
+                  accept="image/*,video/*"
                   className="hidden"
                   id="debate-image-upload"
                 />
@@ -511,7 +546,7 @@ export const CreateDebateModal: React.FC<CreateDebateModalProps> = ({
                   }`}
                 >
                   <Image className="w-4 h-4 text-sky-500" />
-                  <span>{t('uploadGraphOrImage')}</span>
+                  <span>Upload Real Photo or Video</span>
                 </label>
               </div>
             )}

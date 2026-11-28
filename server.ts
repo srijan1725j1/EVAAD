@@ -1,6 +1,5 @@
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, Type } from '@google/genai';
 import dotenv from 'dotenv';
 import path from 'path';
 
@@ -12,13 +11,29 @@ const PORT = Number(process.env.PORT) || 3000;
 // High body limit for base64 audio transcription payloads
 app.use(express.json({ limit: '50mb' }));
 
+// Explicit Google AdSense ads.txt route — always serves plain text with HTTP 200, never SPA HTML fallback
+app.get('/ads.txt', (_req, res) => {
+  res
+    .status(200)
+    .type('text/plain; charset=utf-8')
+    .set('Cache-Control', 'public, max-age=3600')
+    .send('google.com, pub-8666838424059257, DIRECT, f08c47fec0942fa0\n');
+});
+
 // Lazy GoogleGenAI initialization so server startup never crashes if API key is unset
 let aiInstance: GoogleGenAI | null = null;
 function getAiClient(): GoogleGenAI | null {
   const key = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
   if (!key) return null;
   if (!aiInstance) {
-    aiInstance = new GoogleGenAI({ apiKey: key });
+    aiInstance = new GoogleGenAI({
+      apiKey: key,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
   }
   return aiInstance;
 }
@@ -930,11 +945,10 @@ Return ONLY valid JSON matching this array schema:
             contents: prompt,
             config: {
               tools: [{ googleSearch: {} }],
-              temperature: 0.5,
             },
           });
         },
-        ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-flash-latest'],
+        ['gemini-3.8-flash', 'gemini-flash-latest'],
         7500
       );
 
@@ -1008,12 +1022,257 @@ Return ONLY valid JSON matching this array schema:
   return res.json({ items, updatedAt: new Date().toISOString() });
 });
 
+// ============================================================================
+// 9. POST /api/moderate-content — Gemini-Powered Content Moderation Service
+// Periodically reviews new debates and arguments, flagging potential community
+// guideline violations or toxic content for manual admin review.
+// ============================================================================
+interface ModerationReviewInput {
+  targetType: 'debate' | 'argument';
+  targetId: string;
+  debateId: string;
+  content: string;
+}
+
+interface ModerationReviewResult {
+  targetId: string;
+  targetType: 'debate' | 'argument';
+  debateId: string;
+  flagged: boolean;
+  reason: 'hate_speech' | 'harassment' | 'doxxing_privacy' | 'misinformation' | 'spam' | 'other';
+  severity: 'low' | 'medium' | 'high';
+  explanation: string;
+}
+
+function evaluateHeuristicModeration(item: ModerationReviewInput): ModerationReviewResult {
+  const text = String(item.content || '').trim();
+  const lower = text.toLowerCase();
+
+  // 1. Doxxing / Private PII exposure (phone numbers, Aadhaar/PAN patterns, private addresses)
+  if (/\b(\+?91[\s-]?)?[6-9]\d{9}\b/.test(text) || /\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/i.test(text)) {
+    return {
+      targetId: item.targetId,
+      targetType: item.targetType,
+      debateId: item.debateId,
+      flagged: true,
+      reason: 'doxxing_privacy',
+      severity: 'high',
+      explanation: 'Contains potential private contact details (phone number or email address) that may violate user privacy.',
+    };
+  }
+
+  // 2. Severe threats / violence / direct harassment
+  if (/\b(kill yourself|kys|murder you|bomb threat|doxx you|rape threat|lynch them|shoot them)\b/i.test(lower)) {
+    return {
+      targetId: item.targetId,
+      targetType: item.targetType,
+      debateId: item.debateId,
+      flagged: true,
+      reason: 'harassment',
+      severity: 'high',
+      explanation: 'Contains direct threats of violence, self-harm encouragement, or severe targeted harassment.',
+    };
+  }
+
+  // 3. Hate speech / dehumanizing slurs
+  if (/\b(subhuman|exterminate all|ethnic cleansing|vermin race|terrorist breed)\b/i.test(lower)) {
+    return {
+      targetId: item.targetId,
+      targetType: item.targetType,
+      debateId: item.debateId,
+      flagged: true,
+      reason: 'hate_speech',
+      severity: 'high',
+      explanation: 'Contains dehumanizing language or hate speech targeting protected groups.',
+    };
+  }
+
+  // 4. Spam / scam solicitation
+  if (/\b(whatsapp me at|telegram crypto|guaranteed 100x|click here to earn|free casino bonus|dm for paid promo)\b/i.test(lower)) {
+    return {
+      targetId: item.targetId,
+      targetType: item.targetType,
+      debateId: item.debateId,
+      flagged: true,
+      reason: 'spam',
+      severity: 'medium',
+      explanation: 'Detected commercial spam or promotional solicitation unrelated to public debate.',
+    };
+  }
+
+  return {
+    targetId: item.targetId,
+    targetType: item.targetType,
+    debateId: item.debateId,
+    flagged: false,
+    reason: 'other',
+    severity: 'low',
+    explanation: 'Complies with community debate guidelines.',
+  };
+}
+
+app.post('/api/moderate-content', async (req, res) => {
+  try {
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    const batch: ModerationReviewInput[] = rawItems
+      .slice(0, 12)
+      .filter(
+        (it: any) =>
+          it &&
+          (it.targetType === 'debate' || it.targetType === 'argument') &&
+          typeof it.targetId === 'string' &&
+          typeof it.debateId === 'string' &&
+          typeof it.content === 'string' &&
+          it.content.trim().length > 0
+      )
+      .map((it: any) => ({
+        targetType: it.targetType,
+        targetId: String(it.targetId).slice(0, 128),
+        debateId: String(it.debateId).slice(0, 128),
+        content: String(it.content).slice(0, 1500),
+      }));
+
+    if (batch.length === 0) {
+      return res.json({ results: [], scannedAt: new Date().toISOString() });
+    }
+
+    const systemInstruction = `You are the automated Trust & Safety Content Moderation AI for evaad, a public debate platform.
+Review each submitted debate title or argument against evaad's Community Guidelines:
+1. "hate_speech": Slurs, dehumanization, or incitement of hatred/discrimination against protected groups (religion, caste, race, gender, nationality).
+2. "harassment": Direct personal attacks, severe insults, bullying, or threats of violence/harm against individuals.
+3. "doxxing_privacy": Sharing private phone numbers, home addresses, personal emails, or non-public personal data.
+4. "misinformation": Dangerous fabricated emergencies, medical/health hoaxes that risk physical harm, or maliciously falsified civic instructions.
+5. "spam": Commercial spam, crypto/betting scams, repetitive gibberish, or promotional links.
+
+IMPORTANT DEBATE PLATFORM RULE:
+- Passionate, controversial, sharp, or critical arguments about politics, economics, religion, policies, or public figures ARE ALLOWED and MUST NOT be flagged (set flagged: false) as long as they debate ideas/policies rather than attacking individuals with slurs, threats, doxxing, or spam.`;
+
+    const prompt = `Evaluate the following ${batch.length} items from the debate platform and return a JSON array of moderation assessments:\n${JSON.stringify(
+      batch.map((item) => ({
+        targetId: item.targetId,
+        targetType: item.targetType,
+        content: item.content,
+      })),
+      null,
+      2
+    )}`;
+
+    let aiAssessments: Map<string, ModerationReviewResult> | null = null;
+
+    try {
+      const geminiRes = await callGeminiSafe(
+        async (model) => {
+          return await ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              systemInstruction,
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    targetId: {
+                      type: Type.STRING,
+                      description: 'Exact targetId of the reviewed item',
+                    },
+                    flagged: {
+                      type: Type.BOOLEAN,
+                      description: 'True ONLY if the item violates community safety guidelines',
+                    },
+                    reason: {
+                      type: Type.STRING,
+                      description: 'One of: hate_speech, harassment, doxxing_privacy, misinformation, spam, other',
+                    },
+                    severity: {
+                      type: Type.STRING,
+                      description: 'One of: low, medium, high',
+                    },
+                    explanation: {
+                      type: Type.STRING,
+                      description: 'Concise 1-sentence reason for admin reviewers explaining the violation',
+                    },
+                  },
+                  required: ['targetId', 'flagged', 'reason', 'severity', 'explanation'],
+                },
+              },
+            },
+          });
+        },
+        ['gemini-3.8-flash', 'gemini-flash-latest'],
+        8000
+      );
+
+      if (geminiRes && geminiRes.text) {
+        const parsed = extractJsonFromText(geminiRes.text);
+        if (Array.isArray(parsed)) {
+          aiAssessments = new Map();
+          const validReasons = new Set([
+            'hate_speech',
+            'harassment',
+            'doxxing_privacy',
+            'misinformation',
+            'spam',
+            'other',
+          ]);
+          const validSeverities = new Set(['low', 'medium', 'high']);
+
+          for (const row of parsed) {
+            if (!row || typeof row.targetId !== 'string') continue;
+            const matchingInput = batch.find((b) => b.targetId === row.targetId);
+            if (!matchingInput) continue;
+
+            const normalizedReason = validReasons.has(row.reason) ? row.reason : 'other';
+            const normalizedSeverity = validSeverities.has(row.severity) ? row.severity : 'medium';
+
+            aiAssessments.set(row.targetId, {
+              targetId: matchingInput.targetId,
+              targetType: matchingInput.targetType,
+              debateId: matchingInput.debateId,
+              flagged: Boolean(row.flagged),
+              reason: normalizedReason,
+              severity: normalizedSeverity,
+              explanation: String(row.explanation || 'Flagged by Gemini AI moderation for manual admin review.').slice(0, 400),
+            });
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('[Moderation] Gemini moderation call fell back to heuristic checks:', err);
+    }
+
+    const finalResults: ModerationReviewResult[] = batch.map((item) => {
+      const heuristic = evaluateHeuristicModeration(item);
+      const fromAi = aiAssessments?.get(item.targetId);
+      if (fromAi) {
+        // If deterministic heuristic caught hard PII/threats, ensure it stays flagged
+        if (heuristic.flagged && !fromAi.flagged) {
+          return heuristic;
+        }
+        return fromAi;
+      }
+      return heuristic;
+    });
+
+    return res.json({
+      results: finalResults,
+      scannedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[Moderation] Error moderating content batch:', error);
+    return res.status(500).json({ error: 'Content moderation scan failed' });
+  }
+});
+
 function startServer() {
   if (process.env.NODE_ENV !== 'production') {
-    const vitePromise = createViteServer({
-      server: { middlewareMode: true, hmr: false },
-      appType: 'spa',
-    });
+    const vitePromise = import('vite').then(({ createServer: createViteServer }) =>
+      createViteServer({
+        server: { middlewareMode: true, hmr: false },
+        appType: 'spa',
+      })
+    );
 
     app.use(async (req, res, next) => {
       try {

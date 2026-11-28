@@ -4,6 +4,8 @@ import {
   SocialPost,
   PostComment,
   AppNotification,
+  NotificationPreferences,
+  NotificationType,
   AnonymousModerationReport,
 } from '../types';
 import {
@@ -12,11 +14,13 @@ import {
   INITIAL_SOCIAL_POSTS,
   INITIAL_POST_COMMENTS,
   createInitialNotifications,
+  normalizeDebateMedia,
+  normalizeSocialPostMedia,
 } from '../data/seedData';
 
-const DEBATES_STORAGE_KEY = 'evaad_debates_v8';
+const DEBATES_STORAGE_KEY = 'evaad_debates_v11';
 const ARGUMENTS_STORAGE_KEY = 'evaad_arguments_v8';
-const SOCIAL_POSTS_STORAGE_KEY = 'evaad_social_posts_v10';
+const SOCIAL_POSTS_STORAGE_KEY = 'evaad_social_posts_v12';
 const POST_COMMENTS_STORAGE_KEY = 'evaad_post_comments_v10';
 const USER_VOTES_KEY = 'evaad_user_votes_v8';
 const USER_ARG_LIKES_KEY = 'evaad_user_arg_likes_v8';
@@ -25,8 +29,73 @@ const USER_POST_LIKES_KEY = 'evaad_user_post_likes_v8';
 const USER_POST_COMMENT_LIKES_KEY = 'evaad_user_post_comm_likes_v8';
 const NOTIFICATIONS_STORAGE_KEY = 'evaad_notifications_v9';
 const PUSH_ALERTS_ENABLED_KEY = 'evaad_push_alerts_enabled_v9';
+const NOTIFICATION_PREFS_KEY = 'evaad_notification_prefs_v1';
 const REPORTED_ITEMS_KEY = 'evaad_reported_items_v1';
 const ANONYMOUS_REPORTS_LOG_KEY = 'evaad_anonymous_reports_v1';
+
+export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
+  masterEnabled: true,
+  pushToastEnabled: true,
+  browserPushEnabled: true,
+  soundEnabled: true,
+  debateComments: true,
+  debateLikes: true,
+  postComments: true,
+  postLikes: true,
+  postMentionsAndRefs: true,
+};
+
+export function getStoredNotificationPreferences(): NotificationPreferences {
+  if (typeof window === 'undefined') return DEFAULT_NOTIFICATION_PREFERENCES;
+  try {
+    const raw = localStorage.getItem(NOTIFICATION_PREFS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        return {
+          ...DEFAULT_NOTIFICATION_PREFERENCES,
+          ...parsed,
+        };
+      }
+    }
+  } catch {
+    // fallback
+  }
+  return DEFAULT_NOTIFICATION_PREFERENCES;
+}
+
+export function saveStoredNotificationPreferences(prefs: NotificationPreferences): void {
+  try {
+    localStorage.setItem(NOTIFICATION_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // quota
+  }
+}
+
+export function isNotificationAllowed(
+  type: NotificationType,
+  prefs: NotificationPreferences
+): boolean {
+  if (!prefs.masterEnabled) return false;
+  switch (type) {
+    case 'debate_comment':
+      return prefs.debateComments;
+    case 'debate_like':
+    case 'argument_like':
+      return prefs.debateLikes;
+    case 'post_comment':
+      return prefs.postComments;
+    case 'post_like':
+    case 'post_comment_like':
+      return prefs.postLikes;
+    case 'post_referenced':
+      return prefs.postMentionsAndRefs;
+    case 'broadcast':
+      return true;
+    default:
+      return true;
+  }
+}
 
 export function getStoredDebates(): Debate[] {
   if (typeof window === 'undefined') return INITIAL_DEBATES;
@@ -34,7 +103,17 @@ export function getStoredDebates(): Debate[] {
     const raw = localStorage.getItem(DEBATES_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const normalizedParsed = parsed.map((d: Debate) => normalizeDebateMedia(d));
+        const existingIds = new Set(normalizedParsed.map((d: Debate) => d.id));
+        const missingSeeds = INITIAL_DEBATES.filter((d) => !existingIds.has(d.id));
+        if (missingSeeds.length > 0) {
+          const merged = [...normalizedParsed, ...missingSeeds];
+          saveStoredDebates(merged);
+          return merged;
+        }
+        return normalizedParsed;
+      }
     }
   } catch {
     // fallback
@@ -57,7 +136,16 @@ export function getStoredArguments(): Argument[] {
     const raw = localStorage.getItem(ARGUMENTS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const existingIds = new Set(parsed.map((a: Argument) => a.id));
+        const missingSeeds = INITIAL_ARGUMENTS.filter((a) => !existingIds.has(a.id));
+        if (missingSeeds.length > 0) {
+          const merged = [...parsed, ...missingSeeds];
+          saveStoredArguments(merged);
+          return merged;
+        }
+        return parsed;
+      }
     }
   } catch {
     // fallback
@@ -80,7 +168,17 @@ export function getStoredSocialPosts(): SocialPost[] {
     const raw = localStorage.getItem(SOCIAL_POSTS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const normalizedParsed = parsed.map((p: SocialPost) => normalizeSocialPostMedia(p));
+        const existingIds = new Set(normalizedParsed.map((p: SocialPost) => p.id));
+        const missingSeeds = INITIAL_SOCIAL_POSTS.filter((p) => !existingIds.has(p.id));
+        if (missingSeeds.length > 0) {
+          const merged = [...normalizedParsed, ...missingSeeds];
+          saveStoredSocialPosts(merged);
+          return merged;
+        }
+        return normalizedParsed;
+      }
     }
   } catch {
     // fallback

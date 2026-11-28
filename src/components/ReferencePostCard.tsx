@@ -26,51 +26,30 @@ export const ReferencePostCard: React.FC<ReferencePostCardProps> = ({
           onOpenOriginalPost(reference.postId);
         }
       }}
-      className={`rounded-xl border p-3 transition-all ${
+      className={`border-l-2 pl-3 py-1 transition-colors ${
         onOpenOriginalPost ? 'cursor-pointer' : ''
       } ${
         isDark
-          ? 'bg-[#0b1020]/90 border-sky-500/25 hover:border-sky-500/45'
-          : 'bg-slate-50/90 border-sky-200 hover:border-sky-300'
+          ? 'border-[#1e293b] hover:border-sky-500/50 text-slate-300'
+          : 'border-slate-300 hover:border-sky-500/50 text-slate-700'
       }`}
     >
-      {/* Top Badge: Referenced Post / Statement */}
-      <div className="flex items-center justify-between gap-2 mb-1.5">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-500 dark:text-sky-400 text-[10px] font-mono font-bold uppercase tracking-wider shrink-0">
-            <Quote className="w-2.5 h-2.5" />
-            Referenced Post
-          </span>
-
-          <div
-            className="w-4 h-4 rounded-full flex items-center justify-center font-bold text-[8px] text-white shrink-0"
-            style={{ backgroundColor: reference.authorAvatarColor || '#0284c7' }}
-          >
-            {reference.authorInitials || 'P'}
-          </div>
-
+      {/* Top Attribution: Original Post Author & Time */}
+      <div className="flex items-center justify-between gap-2 mb-0.5">
+        <div className="flex items-center gap-1.5 min-w-0 text-xs">
+          <Quote className="w-3 h-3 text-sky-500 dark:text-sky-400 shrink-0" />
           <span
-            className={`text-xs font-bold truncate ${
-              isDark ? 'text-slate-200' : 'text-slate-800'
+            className={`font-mono font-medium truncate ${
+              isDark ? 'text-slate-300' : 'text-slate-700'
             }`}
           >
-            {reference.authorHandle || reference.authorName}
+            {reference.authorName || reference.authorHandle}
           </span>
-
-          {reference.speakerLabel && (
-            <span
-              className={`hidden sm:inline text-[11px] truncate ${
-                isDark ? 'text-amber-300/90' : 'text-amber-700'
-              }`}
-            >
-              · {reference.speakerLabel}
-            </span>
-          )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <span
-            className={`text-[10px] font-mono ${
+            className={`text-[11px] font-mono tabular-nums ${
               isDark ? 'text-slate-500' : 'text-slate-400'
             }`}
           >
@@ -91,8 +70,8 @@ export const ReferencePostCard: React.FC<ReferencePostCardProps> = ({
 
       {/* Quoted Statement / Post Content */}
       <div
-        className={`text-xs sm:text-[13px] leading-relaxed italic ${
-          isDark ? 'text-slate-200' : 'text-slate-700'
+        className={`text-[13px] sm:text-[13.5px] leading-relaxed ${
+          isDark ? 'text-slate-300' : 'text-slate-700'
         }`}
       >
         <TranslatedTextBlock

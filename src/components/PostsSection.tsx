@@ -15,6 +15,9 @@ import {
   Quote,
   ArrowLeft,
   Flag,
+  ThumbsUp,
+  ThumbsDown,
+  Reply,
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { formatCompactNumber, formatRelativeTime } from '../utils/format';
@@ -43,8 +46,10 @@ interface PostsSectionProps {
   onOpenProfileSettings?: () => void;
   onReportPost?: (post: SocialPost) => void;
   onReportPostComment?: (comment: PostComment) => void;
-  onDismissAd?: (campaignId: string) => void;
+  onDeletePost?: (postId: string) => void;
+  onDeletePostComment?: (commentId: string) => void;
   onOpenAdSettings?: () => void;
+  isAdmin?: boolean;
 }
 
 const POST_TAGS = ['INDIA', 'POLITICS', 'SPORTS', 'TECH', 'WORK', 'CULTURE', 'EDUCATION'];
@@ -80,8 +85,10 @@ export const PostsSection: React.FC<PostsSectionProps> = ({
   onOpenProfileSettings,
   onReportPost,
   onReportPostComment,
-  onDismissAd,
+  onDeletePost,
+  onDeletePostComment,
   onOpenAdSettings,
+  isAdmin = false,
 }) => {
   const { isDark } = useTheme();
 
@@ -97,13 +104,27 @@ export const PostsSection: React.FC<PostsSectionProps> = ({
 
   // Comment Input State (keyed by postId)
   const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
-  const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>({
-    post_founder_70hr_statement: true,
-  });
+  const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>({});
   const [copiedPostId, setCopiedPostId] = useState<string | null>(null);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoFileInputRef = useRef<HTMLInputElement>(null);
+  const fullScreenCommentInputRef = useRef<HTMLInputElement>(null);
+
+  const handleOpenPostForReply = (postId: string, replyHandle?: string) => {
+    if (replyHandle) {
+      const cleanHandle = replyHandle.startsWith('@') ? replyHandle : `@${replyHandle}`;
+      setCommentInputs((prev) => {
+        const current = prev[postId] || '';
+        if (current.startsWith(cleanHandle)) return prev;
+        return { ...prev, [postId]: `${cleanHandle} ${current}`.trimStart() + ' ' };
+      });
+    }
+    onSelectPostId(postId);
+    setTimeout(() => {
+      fullScreenCommentInputRef.current?.focus();
+    }, 80);
+  };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -210,76 +231,92 @@ export const PostsSection: React.FC<PostsSectionProps> = ({
 
   const renderPostMedia = (post: SocialPost) => {
     const ytEmbed = post.videoUrl ? getYouTubeEmbedUrl(post.videoUrl) : null;
-    return (
-      <>
-        {post.imageUrl && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className={`mb-3 rounded-xl overflow-hidden border max-h-80 ${
-              isDark ? 'border-[#161f36] bg-[#03060c]' : 'border-slate-200 bg-slate-50'
-            }`}
-          >
-            <img
-              src={post.imageUrl}
-              alt="Post media"
-              className="w-full h-auto max-h-80 object-cover"
-              loading="lazy"
-            />
-          </div>
-        )}
+    if (!post.videoUrl && !post.imageUrl) return null;
 
-        {post.videoUrl && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className={`mb-3 rounded-xl overflow-hidden border bg-black ${
-              isDark ? 'border-[#161f36]' : 'border-slate-200'
-            }`}
-          >
-            {ytEmbed ? (
-              <iframe
-                src={ytEmbed}
-                title="Video player"
-                className="w-full aspect-video"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            ) : (
+    if (post.videoUrl) {
+      return (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={`mb-3 rounded-xl overflow-hidden border bg-black relative ${
+            isDark ? 'border-[#161f36]' : 'border-slate-200'
+          }`}
+        >
+          {ytEmbed ? (
+            <iframe
+              src={ytEmbed}
+              title="Video player"
+              className="w-full aspect-video"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+            />
+          ) : (
+            <div className="relative w-full aspect-video max-h-72 bg-black overflow-hidden">
               <video
                 src={post.videoUrl}
+                poster={post.imageUrl}
                 controls
+                playsInline
                 preload="metadata"
-                className="w-full max-h-80 object-contain"
+                className="w-full h-full object-cover block"
               />
-            )}
-          </div>
-        )}
-      </>
+              <span className="pointer-events-none absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-md text-[10px] font-mono font-bold text-sky-400 border border-white/15 uppercase tracking-wider">
+                Video
+              </span>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div
+        className={`mb-3 rounded-xl overflow-hidden border aspect-video max-h-72 ${
+          isDark ? 'border-[#161f36] bg-[#03060c]' : 'border-slate-200 bg-slate-50'
+        }`}
+      >
+        <img
+          src={post.imageUrl}
+          alt="Post media"
+          className="w-full h-full object-cover block"
+          loading="lazy"
+        />
+      </div>
     );
   };
 
-  // If a specific post was clicked (e.g., from a Debate's "Referenced Post" card), focus it
+  // If a specific post was clicked, open it in Full Screen / Focused view with all options
   const focusedPost = selectedPostId ? posts.find((p) => p.id === selectedPostId) : null;
   const displayPosts = focusedPost ? [focusedPost] : posts;
 
   return (
     <div className="w-full">
-      {/* Focused Single Post Back Banner */}
+      {/* Full-Screen Focused Single Post Back Header */}
       {focusedPost && (
-        <div className="px-3.5 sm:px-0 mb-3 flex items-center justify-between">
+        <div
+          className={`px-3.5 py-2.5 mb-3 rounded-2xl border flex items-center justify-between gap-2 sticky top-14 z-20 backdrop-blur-md ${
+            isDark
+              ? 'bg-[#070b14]/95 border-[#162036]'
+              : 'bg-white/95 border-slate-200 shadow-xs'
+          }`}
+        >
           <button
             type="button"
-            onClick={() => onSelectPostId(null)}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onSelectPostId(null);
+            }}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
               isDark
-                ? 'bg-white/[0.04] border-white/[0.1] text-slate-200 hover:bg-white/[0.08]'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                ? 'bg-white/[0.05] border-white/[0.1] text-slate-100 hover:bg-white/[0.1]'
+                : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
             }`}
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="w-4 h-4" />
             <span>Back to All Posts</span>
           </button>
-          <span className={`text-xs font-mono ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-            Viewing Referenced Post & Comments
+          <span className={`text-xs font-mono ${isDark ? 'text-sky-400' : 'text-sky-600'}`}>
+            Full Post &amp; Replies
           </span>
         </div>
       )}
@@ -288,239 +325,224 @@ export const PostsSection: React.FC<PostsSectionProps> = ({
       {!focusedPost && (
         <form
           onSubmit={handlePublishPost}
-          className={`mb-3.5 border-y sm:border sm:rounded-2xl p-3.5 sm:p-4 transition-colors ${
+          className={`mb-3.5 border-y sm:border sm:rounded-2xl px-3 py-2 sm:px-3.5 sm:py-2.5 transition-colors ${
             isDark
               ? 'bg-[#060913]/95 border-[#141928]'
               : 'bg-white border-slate-200 shadow-2xs'
           }`}
         >
-          <div className="flex items-start gap-3">
-            <div
-              className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs text-white shrink-0 mt-0.5"
-              style={{ backgroundColor: currentAuthor.avatarColor }}
-            >
-              {currentAuthor.initials}
-            </div>
+          {/* Single-Line Sleek Post Composer Row (No profile icon) */}
+          <div className="flex items-center gap-2">
+            <textarea
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  if (content.trim() || imageUrl || videoUrl) {
+                    handlePublishPost(e as unknown as React.FormEvent);
+                  }
+                }
+              }}
+              rows={1}
+              placeholder="Post a statement…"
+              className={`flex-1 min-w-0 resize-none bg-transparent text-sm py-1 focus:outline-none leading-tight max-h-24 overflow-y-auto ${
+                isDark
+                  ? 'text-white placeholder-slate-500'
+                  : 'text-slate-900 placeholder-slate-400'
+              }`}
+            />
 
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1.5 mb-1 min-w-0">
-                <span
-                  className={`text-xs font-bold truncate ${
-                    isDark ? 'text-white' : 'text-slate-900'
-                  }`}
-                >
-                  {currentAuthor.name}
-                </span>
-                <span className="text-[11px] font-mono text-sky-400 truncate">
-                  {currentAuthor.handle}
-                </span>
-              </div>
-
-              {/* Optional Speaker / Public Statement Label */}
-              {showSpeakerInput && (
-                <div className="mb-2 flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={speakerTitle}
-                    onChange={(e) => setSpeakerTitle(e.target.value)}
-                    placeholder="Optional context (e.g., Politician Statement, Celebrity Quote, News Clip)..."
-                    className={`w-full rounded-lg px-2.5 py-1 text-xs border focus:outline-none ${
-                      isDark
-                        ? 'bg-[#0b1020] border-amber-500/30 text-amber-200 placeholder-slate-500'
-                        : 'bg-amber-50/60 border-amber-200 text-amber-900 placeholder-slate-400'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSpeakerTitle('');
-                      setShowSpeakerInput(false);
-                    }}
-                    className="p-1 text-slate-400 hover:text-rose-400 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
-              <textarea
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                rows={2}
-                placeholder="Share a post, photo, video, or quote a public statement..."
-                className={`w-full resize-none bg-transparent text-sm sm:text-base focus:outline-none leading-relaxed ${
-                  isDark
-                    ? 'text-white placeholder-slate-500'
-                    : 'text-slate-900 placeholder-slate-400'
-                }`}
+            {/* Sleek Inline Action Icons */}
+            <div className="flex items-center gap-1 shrink-0">
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleImageUpload}
+                className="hidden"
               />
-
-              {/* Image Preview */}
-              {imageUrl && (
-                <div className="relative mt-2 mb-2 rounded-xl overflow-hidden border border-slate-200 dark:border-[#182238] max-h-56">
-                  <img
-                    src={imageUrl}
-                    alt="Upload preview"
-                    className="w-full h-auto max-h-56 object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setImageUrl('')}
-                    className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 text-white hover:bg-rose-600 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
-              {/* Video URL / Upload Input */}
-              {showVideoInput && (
-                <div className="mt-2 mb-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                  <input
-                    type="url"
-                    value={videoUrl.startsWith('data:') ? '' : videoUrl}
-                    onChange={(e) => setVideoUrl(e.target.value)}
-                    placeholder="Paste YouTube or direct .mp4 video URL..."
-                    className={`flex-1 rounded-lg px-2.5 py-1.5 text-xs border focus:outline-none ${
-                      isDark
-                        ? 'bg-[#0b1020] border-[#1c2640] text-white placeholder-slate-500'
-                        : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400'
-                    }`}
-                  />
-                  <input
-                    ref={videoFileInputRef}
-                    type="file"
-                    accept="video/mp4,video/webm"
-                    onChange={handleVideoFileUpload}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => videoFileInputRef.current?.click()}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-mono border cursor-pointer shrink-0 ${
-                      isDark
-                        ? 'bg-white/[0.05] border-white/[0.1] text-slate-300 hover:text-white'
-                        : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
-                    }`}
-                  >
-                    Upload Clip
-                  </button>
-                  {videoUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setVideoUrl('')}
-                      className="p-1 text-rose-400 hover:text-rose-300 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {composerError && (
-                <p className="text-xs text-rose-400 mt-1 mb-1">{composerError}</p>
-              )}
-
-              {/* Composer Bottom Toolbar */}
-              <div
-                className={`pt-2.5 mt-2 border-t flex flex-wrap items-center justify-between gap-2 ${
-                  isDark ? 'border-[#141928]' : 'border-slate-100'
+              <button
+                type="button"
+                onClick={() => imageInputRef.current?.click()}
+                title="Photo"
+                aria-label="Photo"
+                className={`w-8 h-8 rounded-xl inline-flex items-center justify-center transition-colors cursor-pointer ${
+                  imageUrl
+                    ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30'
+                    : isDark
+                    ? 'text-slate-400 hover:text-sky-400 hover:bg-white/[0.04]'
+                    : 'text-slate-500 hover:text-sky-600 hover:bg-slate-100'
                 }`}
               >
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <input
-                    ref={imageInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleImageUpload}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => imageInputRef.current?.click()}
-                    title="Attach Image"
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      imageUrl
-                        ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30'
-                        : isDark
-                        ? 'text-slate-400 hover:text-sky-400 hover:bg-white/[0.04]'
-                        : 'text-slate-600 hover:text-sky-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    <ImageIcon className="w-3.5 h-3.5" />
-                    <span>Photo</span>
-                  </button>
+                <ImageIcon className="w-4 h-4" />
+              </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowVideoInput((v) => !v)}
-                    title="Attach Video"
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      showVideoInput || videoUrl
-                        ? 'bg-purple-500/15 text-purple-400 border border-purple-500/30'
-                        : isDark
-                        ? 'text-slate-400 hover:text-purple-400 hover:bg-white/[0.04]'
-                        : 'text-slate-600 hover:text-purple-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Video className="w-3.5 h-3.5" />
-                    <span>Video</span>
-                  </button>
+              <button
+                type="button"
+                onClick={() => setShowVideoInput((v) => !v)}
+                title="Video"
+                aria-label="Video"
+                className={`w-8 h-8 rounded-xl inline-flex items-center justify-center transition-colors cursor-pointer ${
+                  showVideoInput || videoUrl
+                    ? 'bg-purple-500/15 text-purple-400 border border-purple-500/30'
+                    : isDark
+                    ? 'text-slate-400 hover:text-purple-400 hover:bg-white/[0.04]'
+                    : 'text-slate-500 hover:text-purple-600 hover:bg-slate-100'
+                }`}
+              >
+                <Video className="w-4 h-4" />
+              </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowSpeakerInput((v) => !v)}
-                    title="Tag as Celebrity / Politician Statement"
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      showSpeakerInput || speakerTitle
-                        ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
-                        : isDark
-                        ? 'text-slate-400 hover:text-amber-400 hover:bg-white/[0.04]'
-                        : 'text-slate-600 hover:text-amber-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Quote className="w-3.5 h-3.5" />
-                    <span>Statement Tag</span>
-                  </button>
+              <button
+                type="button"
+                onClick={() => setShowSpeakerInput((v) => !v)}
+                title="Statement Tag"
+                aria-label="Statement Tag"
+                className={`w-8 h-8 rounded-xl inline-flex items-center justify-center transition-colors cursor-pointer ${
+                  showSpeakerInput || speakerTitle
+                    ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                    : isDark
+                    ? 'text-slate-400 hover:text-amber-400 hover:bg-white/[0.04]'
+                    : 'text-slate-500 hover:text-amber-600 hover:bg-slate-100'
+                }`}
+              >
+                <Quote className="w-4 h-4" />
+              </button>
 
-                  <select
-                    value={selectedTag}
-                    onChange={(e) => setSelectedTag(e.target.value)}
-                    className={`rounded-lg px-2 py-1 text-[11px] font-mono border focus:outline-none cursor-pointer ${
-                      isDark
-                        ? 'bg-[#080c17] border-[#141928] text-slate-300'
-                        : 'bg-slate-50 border-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {POST_TAGS.map((tag) => (
-                      <option key={tag} value={tag}>
-                        #{tag}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <select
+                value={selectedTag}
+                onChange={(e) => setSelectedTag(e.target.value)}
+                aria-label="Topic tag"
+                className={`h-8 rounded-xl px-1.5 text-[11px] font-mono border focus:outline-none cursor-pointer ${
+                  isDark
+                    ? 'bg-[#080c17] border-[#141928] text-slate-300'
+                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                }`}
+              >
+                {POST_TAGS.map((tag) => (
+                  <option key={tag} value={tag}>
+                    #{tag}
+                  </option>
+                ))}
+              </select>
 
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs tracking-tight transition-all cursor-pointer shadow-xs active:scale-95"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Post</span>
-                </button>
-              </div>
+              <button
+                type="submit"
+                title="Post"
+                aria-label="Post"
+                className="h-8 w-9 rounded-xl bg-sky-500 hover:bg-sky-400 text-white inline-flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
+
+          {/* Optional Speaker / Public Statement Label */}
+          {showSpeakerInput && (
+            <div className="mt-2 flex items-center gap-2">
+              <input
+                type="text"
+                value={speakerTitle}
+                onChange={(e) => setSpeakerTitle(e.target.value)}
+                placeholder="Statement context (e.g., Politician Statement)…"
+                className={`w-full rounded-lg px-2.5 py-1 text-xs border focus:outline-none ${
+                  isDark
+                    ? 'bg-[#0b1020] border-amber-500/30 text-amber-200 placeholder-slate-500'
+                    : 'bg-amber-50/60 border-amber-200 text-amber-900 placeholder-slate-400'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setSpeakerTitle('');
+                  setShowSpeakerInput(false);
+                }}
+                className="p-1 text-slate-400 hover:text-rose-400 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Image Preview */}
+          {imageUrl && (
+            <div className="relative mt-2 rounded-xl overflow-hidden border border-slate-200 dark:border-[#182238] max-h-56">
+              <img
+                src={imageUrl}
+                alt="Upload preview"
+                className="w-full h-auto max-h-56 object-cover"
+              />
+              <button
+                type="button"
+                onClick={() => setImageUrl('')}
+                className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 text-white hover:bg-rose-600 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Video URL / Upload Input */}
+          {showVideoInput && (
+            <div className="mt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                type="url"
+                value={videoUrl.startsWith('data:') ? '' : videoUrl}
+                onChange={(e) => setVideoUrl(e.target.value)}
+                placeholder="Video URL (.mp4 / YouTube)…"
+                className={`flex-1 rounded-lg px-2.5 py-1.5 text-xs border focus:outline-none ${
+                  isDark
+                    ? 'bg-[#0b1020] border-[#1c2640] text-white placeholder-slate-500'
+                    : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400'
+                }`}
+              />
+              <input
+                ref={videoFileInputRef}
+                type="file"
+                accept="video/mp4,video/webm"
+                onChange={handleVideoFileUpload}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => videoFileInputRef.current?.click()}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-mono border cursor-pointer shrink-0 ${
+                  isDark
+                    ? 'bg-white/[0.05] border-white/[0.1] text-slate-300 hover:text-white'
+                    : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                Upload
+              </button>
+              {videoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setVideoUrl('')}
+                  className="p-1 text-rose-400 hover:text-rose-300 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {composerError && (
+            <p className="text-xs text-rose-400 mt-1.5">{composerError}</p>
+          )}
         </form>
       )}
 
       {/* X-Style Posts Feed (Comments Only — No For/Against Bar, with "Start Debate" Reference Action) */}
-      <div className="w-full border-t border-b sm:border sm:rounded-2xl sm:overflow-hidden border-slate-200 dark:border-[#141928] bg-white dark:bg-[#060810]/95 divide-y divide-slate-200 dark:divide-[#141928]">
+      <section
+        role="feed"
+        aria-label="Social Posts Feed"
+        className="feed-list evaad-feed-list w-full border-t border-b sm:border sm:rounded-2xl sm:overflow-hidden border-slate-200 dark:border-[#141928] bg-white dark:bg-[#060810]/95"
+      >
         {(() => {
           const postAdPlacements = getVariableAdPlacements(
             displayPosts.length,
-            'social_posts',
-            6,
-            10
+            'social_posts'
           );
           return displayPosts.map((post, postIdx) => {
             const postComments = comments.filter((c) => c.postId === post.id);
@@ -533,16 +555,20 @@ export const PostsSection: React.FC<PostsSectionProps> = ({
             const shouldRenderAdAfter =
               !focusedPost &&
               adPreferences &&
-              onDismissAd &&
               onOpenAdSettings &&
               adSlotIndex !== undefined;
 
           return (
             <React.Fragment key={post.id}>
               <article
-                className={`px-4 sm:px-5 py-3.5 sm:py-4 transition-colors ${
-                  isDark ? 'hover:bg-[#080c18]/80' : 'hover:bg-slate-50/70'
-                }`}
+                onClick={() => {
+                  if (!focusedPost) {
+                    onSelectPostId(post.id);
+                  }
+                }}
+                className={`feed-item post-item px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-[#141928] transition-colors ${
+                  !focusedPost ? 'cursor-pointer' : ''
+                } ${isDark ? 'hover:bg-[#080c18]/80' : 'hover:bg-slate-50/70'}`}
               >
               {/* Top Author Row */}
               <div className="flex items-center justify-between gap-2 mb-2">
@@ -593,177 +619,217 @@ export const PostsSection: React.FC<PostsSectionProps> = ({
                   </span>
                 </div>
 
-                {/* Views */}
+                {/* Views + Admin/Author Delete */}
                 <div
-                  className={`flex items-center gap-1 text-xs font-mono shrink-0 ${
+                  className={`flex items-center gap-2 text-xs font-mono shrink-0 ${
                     isDark ? 'text-slate-400' : 'text-slate-500'
                   }`}
                 >
-                  <Eye className="w-3.5 h-3.5 opacity-70" />
-                  <span>{formatCompactNumber(post.views)}</span>
+                  <div className="inline-flex items-center gap-1">
+                    <Eye className="w-3.5 h-3.5 opacity-70" />
+                    <span>{formatCompactNumber(post.views)}</span>
+                  </div>
+                  {(isAdmin ||
+                    (post.author.uid && currentAuthor.uid && post.author.uid === currentAuthor.uid) ||
+                    post.author.handle === currentAuthor.handle) &&
+                    onDeletePost && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeletePost(post.id);
+                        }}
+                        title="Delete post"
+                        className="p-1 rounded text-rose-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                 </div>
               </div>
 
-              {/* Post Body Text (Translated with "See original" support) */}
+              {/* Post Body Text (Clicking anywhere on post opens Full Screen view) */}
               <div
-                onClick={() =>
-                  setExpandedComments((prev) => ({
-                    ...prev,
-                    [post.id]: !prev[post.id],
-                  }))
-                }
-                className={`text-sm sm:text-base leading-relaxed mb-3 cursor-pointer ${
+                className={`text-sm sm:text-base leading-relaxed mb-3 ${
                   isDark ? 'text-slate-100' : 'text-slate-800'
                 }`}
               >
                 <TranslatedTextBlock
                   itemId={`social_post_${post.id}`}
                   originalText={post.content}
-                  maxLines={8}
+                  maxLines={focusedPost ? 999 : 8}
                 />
               </div>
 
               {/* Image or Video Attachment */}
               {renderPostMedia(post)}
 
-              {/* Tags */}
-              {post.tags && post.tags.length > 0 && (
-                <div className="flex items-center gap-1.5 flex-wrap mb-3">
-                  {post.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className={`text-[11px] font-mono ${
-                        isDark ? 'text-sky-400/80' : 'text-sky-600'
-                      }`}
-                    >
-                      #{tag}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {/* Linked Debates Banner (If someone already started a Debate from this Post!) */}
-              {linkedDebates.length > 0 && onOpenDebate && (
-                <div
-                  onClick={() => onOpenDebate(linkedDebates[0])}
-                  className={`mb-3 px-3 py-2 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                    isDark
-                      ? 'bg-purple-500/10 border-purple-500/25 hover:bg-purple-500/15 text-purple-200'
-                      : 'bg-purple-50 border-purple-200 hover:bg-purple-100/70 text-purple-900'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Scale className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-                    <span className="text-xs font-semibold truncate">
-                      Debate Active: &ldquo;{linkedDebates[0].title}&rdquo;
-                    </span>
+              {/* Linked Debates Partition (If someone already started a Debate from this Post) */}
+              {linkedDebates.length > 0 && onOpenDebate && (() => {
+                const ld = linkedDebates[0];
+                const ldTotal = ld.forVotes + ld.againstVotes;
+                const ldForPct = ldTotal > 0 ? Math.round((ld.forVotes / ldTotal) * 100) : 50;
+                const ldAgainstPct = 100 - ldForPct;
+                return (
+                  <div
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenDebate(ld);
+                    }}
+                    className={`mb-2.5 pl-3 py-1 border-l-2 flex flex-col gap-1 cursor-pointer transition-colors ${
+                      isDark
+                        ? 'border-sky-500/40 hover:border-sky-400 text-slate-200'
+                        : 'border-sky-400 hover:border-sky-600 text-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Scale className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                        <span className="text-xs font-semibold truncate">
+                          {ld.title}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-mono font-semibold text-sky-500 dark:text-sky-400 shrink-0">
+                        Join Debate →
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-mono font-semibold text-[#0284c7] dark:text-[#38bdf8] tabular-nums shrink-0 inline-flex items-center gap-1">
+                        <ThumbsUp className="w-3 h-3" />
+                        {ldForPct}%
+                      </span>
+                      <div className={`flex-1 h-1.5 rounded-full overflow-hidden flex ${isDark ? 'bg-[#111827]' : 'bg-slate-200'}`}>
+                        <div className="h-full bg-[#0284c7] dark:bg-[#0ea5e9]" style={{ width: `${ldForPct}%` }} />
+                        <div className="h-full bg-[#be123c] dark:bg-[#f43f5e]" style={{ width: `${ldAgainstPct}%` }} />
+                      </div>
+                      <span className="text-[10px] font-mono font-semibold text-[#be123c] dark:text-[#fb7185] tabular-nums shrink-0 inline-flex items-center gap-1">
+                        <ThumbsDown className="w-3 h-3" />
+                        {ldAgainstPct}%
+                      </span>
+                    </div>
                   </div>
-                  <span className="text-[11px] font-mono font-bold text-purple-400 shrink-0">
-                    Join Debate →
-                  </span>
-                </div>
-              )}
+                );
+              })()}
 
-              {/* Bottom X-Style Action Bar: Comments · Like · Share · "Start Debate on This" */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex items-center gap-3 sm:gap-5">
-                  {/* Comments Toggle Button */}
-                  <button
-                    type="button"
-                    onClick={() =>
+              {/* Bottom Action Bar: Equal Distance Between Comments, Like, Share, Report & Start Debate */}
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full flex flex-wrap items-center justify-between gap-2 pt-0.5"
+              >
+                {/* Comments Toggle Button — ONLY clicking this button in the feed toggles the mini scrollbar */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (focusedPost) {
+                      fullScreenCommentInputRef.current?.focus();
+                    } else {
                       setExpandedComments((prev) => ({
                         ...prev,
                         [post.id]: !prev[post.id],
-                      }))
+                      }));
                     }
-                    className={`inline-flex items-center gap-1.5 px-1.5 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
-                      isCommentsOpen
-                        ? 'text-sky-400 font-bold bg-sky-500/10'
-                        : isDark
-                        ? 'text-slate-400 hover:text-sky-400 hover:bg-white/[0.04]'
-                        : 'text-slate-500 hover:text-sky-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    <span>{postComments.length}</span>
-                  </button>
+                  }}
+                  title={
+                    focusedPost
+                      ? 'Write a comment'
+                      : isCommentsOpen
+                      ? 'Hide comments mini scrollbar'
+                      : 'View comments in mini scrollbar'
+                  }
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs font-mono transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                    isCommentsOpen
+                      ? 'text-sky-400 font-bold bg-sky-500/10'
+                      : isDark
+                      ? 'text-slate-400 hover:text-sky-400 hover:bg-white/[0.04]'
+                      : 'text-slate-500 hover:text-sky-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>{postComments.length}</span>
+                </button>
 
-                  {/* Like Button */}
+                {/* Like Button */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onTogglePostLike(post.id);
+                  }}
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs font-mono transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                    isLiked
+                      ? 'text-rose-500 font-bold bg-rose-500/10'
+                      : isDark
+                      ? 'text-slate-400 hover:text-rose-400 hover:bg-white/[0.04]'
+                      : 'text-slate-500 hover:text-rose-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <Heart
+                    className={`w-3.5 h-3.5 ${isLiked ? 'fill-rose-500 text-rose-500' : ''}`}
+                  />
+                  <span>{formatCompactNumber(post.likes)}</span>
+                </button>
+
+                {/* Share Button */}
+                <button
+                  type="button"
+                  onClick={(e) => handleSharePost(e, post.id)}
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs font-mono transition-colors cursor-pointer whitespace-nowrap ${
+                    isDark
+                      ? 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
+                      : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                >
+                  {copiedPostId === post.id ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span className="text-emerald-400 text-[11px]">Copied</span>
+                    </>
+                  ) : (
+                    <Share2 className="w-3.5 h-3.5" />
+                  )}
+                </button>
+
+                {/* Report Post Button */}
+                {onReportPost && (
                   <button
                     type="button"
-                    onClick={() => onTogglePostLike(post.id)}
-                    className={`inline-flex items-center gap-1.5 px-1.5 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
-                      isLiked
-                        ? 'text-rose-500 font-bold bg-rose-500/10'
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onReportPost(post);
+                    }}
+                    title={
+                      reportedItems[post.id]
+                        ? 'Reported for moderation'
+                        : 'Report post for moderation'
+                    }
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs font-mono transition-colors cursor-pointer whitespace-nowrap ${
+                      reportedItems[post.id]
+                        ? 'text-amber-400 bg-amber-500/10'
                         : isDark
-                        ? 'text-slate-400 hover:text-rose-400 hover:bg-white/[0.04]'
-                        : 'text-slate-500 hover:text-rose-600 hover:bg-slate-100'
+                        ? 'text-slate-500 hover:text-rose-400 hover:bg-white/[0.04]'
+                        : 'text-slate-400 hover:text-rose-600 hover:bg-slate-100'
                     }`}
                   >
-                    <Heart
-                      className={`w-4 h-4 ${isLiked ? 'fill-rose-500 text-rose-500' : ''}`}
-                    />
-                    <span>{formatCompactNumber(post.likes)}</span>
-                  </button>
-
-                  {/* Share Button */}
-                  <button
-                    type="button"
-                    onClick={(e) => handleSharePost(e, post.id)}
-                    className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer whitespace-nowrap ${
-                      isDark
-                        ? 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
-                        : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
-                    }`}
-                  >
-                    {copiedPostId === post.id ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        <span className="text-emerald-400 text-[11px]">Copied</span>
-                      </>
-                    ) : (
-                      <Share2 className="w-3.5 h-3.5" />
+                    <Flag className="w-3.5 h-3.5" />
+                    {reportedItems[post.id] && (
+                      <span className="text-[10px]">Reported</span>
                     )}
                   </button>
-
-                  {/* Report Post Button */}
-                  {onReportPost && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onReportPost(post);
-                      }}
-                      title={
-                        reportedItems[post.id]
-                          ? 'Reported for moderation'
-                          : 'Report post for moderation'
-                      }
-                      className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer whitespace-nowrap ${
-                        reportedItems[post.id]
-                          ? 'text-amber-400 bg-amber-500/10'
-                          : isDark
-                          ? 'text-slate-500 hover:text-rose-400 hover:bg-white/[0.04]'
-                          : 'text-slate-400 hover:text-rose-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Flag className="w-3.5 h-3.5" />
-                      {reportedItems[post.id] && (
-                        <span className="text-[10px]">Reported</span>
-                      )}
-                    </button>
-                  )}
-                </div>
+                )}
 
                 {/* USE AS REFERENCE TO START A DEBATE BUTTON */}
                 <button
                   type="button"
-                  onClick={() => onStartDebateFromPost(post)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onStartDebateFromPost(post);
+                  }}
                   title="Use this post or statement as a reference to start a 2-sided Debate (Agree vs Disagree)"
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold tracking-tight transition-all cursor-pointer border active:scale-95 whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold tracking-tight transition-colors cursor-pointer border whitespace-nowrap shrink-0 ${
                     isDark
-                      ? 'bg-gradient-to-r from-sky-500/15 via-purple-500/15 to-rose-500/15 border-sky-500/35 text-sky-300 hover:border-sky-400'
-                      : 'bg-gradient-to-r from-sky-50 via-purple-50 to-rose-50 border-sky-200 text-sky-800 hover:border-sky-400'
+                      ? 'bg-[#090d18] border-[#182238] text-sky-400 hover:bg-sky-500/10 hover:border-sky-500/40'
+                      : 'bg-sky-50/70 border-sky-200 text-sky-700 hover:bg-sky-100'
                   }`}
                 >
                   <Scale className="w-3.5 h-3.5 text-sky-400 shrink-0" />
@@ -773,193 +839,224 @@ export const PostsSection: React.FC<PostsSectionProps> = ({
               </div>
 
               {/* ===============================================================
-                  STANDARD X-STYLE COMMENTS SECTION (No For/Against Debate UI)
+                  COMMENTS SECTION:
+                  - In Feed Mode (!focusedPost): Mini Scrollbar ONLY (no typing box) + Reply buttons that open Full Screen
+                  - In Full-Screen Mode (focusedPost): Full Comment Typing Box + All Comments & Options
                  =============================================================== */}
               {isCommentsOpen && (
                 <div
-                  className={`mt-3.5 pt-3 border-t ${
-                    isDark ? 'border-[#141b2d]' : 'border-slate-200'
+                  onClick={(e) => e.stopPropagation()}
+                  className={`mt-3 rounded-xl border p-2.5 sm:p-3 ${
+                    isDark
+                      ? 'bg-[#080e1c]/95 border-[#17233b]'
+                      : 'bg-slate-100/90 border-slate-200/90'
                   }`}
                 >
-                  {/* Add Comment Input Row */}
-                  <div className="flex items-center gap-2 mb-3">
-                    <div
-                      className="w-6 h-6 rounded-full flex items-center justify-center font-bold text-[9px] text-white shrink-0"
-                      style={{ backgroundColor: currentAuthor.avatarColor }}
-                    >
-                      {currentAuthor.initials}
-                    </div>
-                    <input
-                      type="text"
-                      value={commentInputs[post.id] || ''}
-                      onChange={(e) =>
-                        setCommentInputs((prev) => ({
-                          ...prev,
-                          [post.id]: e.target.value,
-                        }))
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          submitComment(post.id);
+                  {/* Full-Screen Mode ONLY: Comment Typing Box at Top of Comments */}
+                  {focusedPost && (
+                    <div className="flex items-center gap-2 mb-3">
+                      <input
+                        ref={fullScreenCommentInputRef}
+                        type="text"
+                        value={commentInputs[post.id] || ''}
+                        onChange={(e) =>
+                          setCommentInputs((prev) => ({
+                            ...prev,
+                            [post.id]: e.target.value,
+                          }))
                         }
-                      }}
-                      placeholder="Write a comment..."
-                      className={`flex-1 rounded-xl px-3 py-1.5 text-xs border focus:outline-none ${
-                        isDark
-                          ? 'bg-[#090d1a] border-[#1a2236] text-white placeholder-slate-500 focus:border-sky-500/50'
-                          : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:border-sky-500'
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => submitComment(post.id)}
-                      className="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold cursor-pointer shrink-0"
-                    >
-                      Reply
-                    </button>
-                  </div>
-
-                  {/* Comments List with Dedicated Second Scrollbar */}
-                  {postComments.length === 0 ? (
-                    <p
-                      className={`text-xs py-2 text-center ${
-                        isDark ? 'text-slate-500' : 'text-slate-400'
-                      }`}
-                    >
-                      No comments yet. Be the first to reply!
-                    </p>
-                  ) : (
-                    <div>
-                      <div className="flex items-center justify-between mb-2 px-0.5">
-                        <span
-                          className={`text-[11px] font-mono font-semibold ${
-                            isDark ? 'text-slate-400' : 'text-slate-500'
-                          }`}
-                        >
-                          Comments ({postComments.length})
-                        </span>
-                        {postComments.length > 2 && (
-                          <span
-                            className={`text-[10px] font-mono ${
-                              isDark ? 'text-sky-400/80' : 'text-sky-600'
-                            }`}
-                          >
-                            ↕ Scroll inside box
-                          </span>
-                        )}
-                      </div>
-
-                      <div
-                        className={`max-h-56 sm:max-h-64 overflow-y-auto pr-1.5 space-y-2.5 custom-comments-scrollbar overscroll-contain rounded-xl p-1.5 border ${
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            submitComment(post.id);
+                          }
+                        }}
+                        placeholder="Write a comment or reply…"
+                        className={`flex-1 rounded-full px-3.5 py-2 text-xs border focus:outline-none ${
                           isDark
-                            ? 'bg-[#04070f]/80 border-[#111829]'
-                            : 'bg-slate-100/50 border-slate-200/70'
+                            ? 'bg-[#0d1527] border-[#1f2f4d] text-white placeholder-slate-500 focus:border-sky-500/60'
+                            : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-sky-500'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => submitComment(post.id)}
+                        title="Send"
+                        aria-label="Send"
+                        className="w-8 h-8 rounded-full bg-sky-500 hover:bg-sky-400 text-white cursor-pointer shrink-0 inline-flex items-center justify-center shadow-2xs active:scale-95 transition-transform"
+                      >
+                        <Send className="w-3.5 h-3.5 translate-x-[0.5px]" />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Comments List (Mini Scrollbar in Feed Mode; Full List in Full-Screen Mode) */}
+                  {postComments.length === 0 ? (
+                    <div className="py-2 flex items-center justify-between gap-2">
+                      <span
+                        className={`text-xs ${
+                          isDark ? 'text-slate-500' : 'text-slate-400'
                         }`}
                       >
-                        {postComments.map((comm) => {
-                          const commLiked = !!userCommentLikes[comm.id];
-                          return (
-                            <div
-                              key={comm.id}
-                              className={`p-2.5 rounded-xl border ${
-                                isDark
-                                  ? 'bg-[#080c17] border-[#131b2e]'
-                                  : 'bg-white border-slate-200/80'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2 mb-1">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <div
-                                    className="w-4 h-4 rounded-full flex items-center justify-center font-bold text-[8px] text-white shrink-0"
-                                    style={{ backgroundColor: comm.author.avatarColor }}
-                                  >
-                                    {comm.author.initials}
-                                  </div>
-                                  <span
-                                    className={`text-xs font-semibold truncate ${
-                                      isDark ? 'text-slate-200' : 'text-slate-800'
-                                    }`}
-                                  >
-                                    {!comm.author.name?.startsWith('u/')
-                                      ? comm.author.name
-                                      : comm.author.handle || comm.author.name}
-                                  </span>
-                                  {!comm.author.name?.startsWith('u/') && comm.author.handle && (
-                                    <span className="text-[11px] font-mono text-sky-400 truncate">
-                                      {comm.author.handle}
-                                    </span>
-                                  )}
-                                  <span className={isDark ? 'text-slate-600' : 'text-slate-300'}>
-                                    ·
-                                  </span>
-                                  <span
-                                    className={`text-[10px] font-mono ${
-                                      isDark ? 'text-slate-500' : 'text-slate-400'
-                                    }`}
-                                  >
-                                    {formatRelativeTime(comm.createdAt)}
-                                  </span>
+                        No comments yet.
+                      </span>
+                      {!focusedPost && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenPostForReply(post.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-sky-500/15 text-sky-400 hover:bg-sky-500/25 cursor-pointer transition-colors"
+                        >
+                          <Reply className="w-3 h-3" />
+                          <span>Reply</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div
+                      className={`${
+                        focusedPost
+                          ? 'space-y-2'
+                          : 'max-h-40 sm:max-h-48 overflow-y-auto pr-1.5 space-y-1.5 custom-comments-scrollbar overscroll-contain'
+                      }`}
+                    >
+                      {postComments.map((comm) => {
+                        const commLiked = !!userCommentLikes[comm.id];
+                        return (
+                          <div
+                            key={comm.id}
+                            className={`rounded-lg px-2.5 py-1.5 border transition-colors ${
+                              isDark
+                                ? 'bg-[#0d1527] border-[#1c2b46]'
+                                : 'bg-white border-slate-200/90'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-0.5">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <div
+                                  className="w-4 h-4 rounded-full flex items-center justify-center font-bold text-[8px] text-white shrink-0"
+                                  style={{ backgroundColor: comm.author.avatarColor }}
+                                >
+                                  {comm.author.initials}
                                 </div>
+                                <span
+                                  className={`text-[11px] font-bold truncate ${
+                                    isDark ? 'text-slate-200' : 'text-slate-800'
+                                  }`}
+                                >
+                                  {!comm.author.name?.startsWith('u/')
+                                    ? comm.author.name
+                                    : comm.author.handle || comm.author.name}
+                                </span>
+                                {!comm.author.name?.startsWith('u/') && comm.author.handle && (
+                                  <span className="text-[10px] font-mono text-sky-400 truncate">
+                                    {comm.author.handle}
+                                  </span>
+                                )}
+                                <span className={isDark ? 'text-slate-600' : 'text-slate-300'}>
+                                  ·
+                                </span>
+                                <span
+                                  className={`text-[10px] font-mono shrink-0 ${
+                                    isDark ? 'text-slate-500' : 'text-slate-400'
+                                  }`}
+                                >
+                                  {formatRelativeTime(comm.createdAt)}
+                                </span>
+                              </div>
 
-                                <div className="flex items-center gap-2 shrink-0">
+                              <div className="flex items-center gap-2 shrink-0">
+                                {/* Reply Button inside Mini Scrollbar & Full Screen */}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleOpenPostForReply(
+                                      post.id,
+                                      comm.author.handle || comm.author.name
+                                    )
+                                  }
+                                  title="Reply to this comment"
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold cursor-pointer transition-colors ${
+                                    isDark
+                                      ? 'text-sky-400 hover:bg-sky-500/15'
+                                      : 'text-sky-600 hover:bg-sky-50'
+                                  }`}
+                                >
+                                  <Reply className="w-2.5 h-2.5" />
+                                  <span>Reply</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleCommentLike(comm.id)}
+                                  className={`inline-flex items-center gap-1 text-[10px] font-mono cursor-pointer transition-colors ${
+                                    commLiked
+                                      ? 'text-rose-400 font-bold'
+                                      : isDark
+                                      ? 'text-slate-400 hover:text-rose-400'
+                                      : 'text-slate-500 hover:text-rose-600'
+                                  }`}
+                                >
+                                  <Heart
+                                    className={`w-2.5 h-2.5 ${
+                                      commLiked ? 'fill-rose-500 text-rose-500' : ''
+                                    }`}
+                                  />
+                                  <span>{comm.likes}</span>
+                                </button>
+
+                                {onReportPostComment && (
                                   <button
                                     type="button"
-                                    onClick={() => onToggleCommentLike(comm.id)}
-                                    className={`inline-flex items-center gap-1 text-[11px] font-mono cursor-pointer ${
-                                      commLiked
-                                        ? 'text-rose-500 font-bold'
+                                    onClick={() => onReportPostComment(comm)}
+                                    title={
+                                      reportedItems[comm.id]
+                                        ? 'Reported for moderation'
+                                        : 'Report comment'
+                                    }
+                                    className={`p-0.5 rounded text-[10px] font-mono cursor-pointer ${
+                                      reportedItems[comm.id]
+                                        ? 'text-amber-400'
                                         : isDark
                                         ? 'text-slate-500 hover:text-rose-400'
                                         : 'text-slate-400 hover:text-rose-600'
                                     }`}
                                   >
-                                    <Heart
-                                      className={`w-3 h-3 ${
-                                        commLiked ? 'fill-rose-500 text-rose-500' : ''
-                                      }`}
-                                    />
-                                    <span>{comm.likes}</span>
+                                    <Flag className="w-2.5 h-2.5" />
                                   </button>
+                                )}
 
-                                  {onReportPostComment && (
+                                {(isAdmin ||
+                                  (comm.author.uid &&
+                                    currentAuthor.uid &&
+                                    comm.author.uid === currentAuthor.uid) ||
+                                  comm.author.handle === currentAuthor.handle) &&
+                                  onDeletePostComment && (
                                     <button
                                       type="button"
-                                      onClick={() => onReportPostComment(comm)}
-                                      title={
-                                        reportedItems[comm.id]
-                                          ? 'Reported for moderation'
-                                          : 'Report comment for moderation'
-                                      }
-                                      className={`inline-flex items-center gap-1 text-[11px] font-mono cursor-pointer ${
-                                        reportedItems[comm.id]
-                                          ? 'text-amber-400'
-                                          : isDark
-                                          ? 'text-slate-600 hover:text-rose-400'
-                                          : 'text-slate-400 hover:text-rose-600'
-                                      }`}
+                                      onClick={() => onDeletePostComment(comm.id)}
+                                      title="Delete comment"
+                                      className="p-0.5 rounded text-[10px] text-rose-400 hover:text-rose-500 cursor-pointer"
                                     >
-                                      <Flag className="w-3 h-3" />
+                                      <Trash2 className="w-2.5 h-2.5" />
                                     </button>
                                   )}
-                                </div>
-                              </div>
-
-                              <div
-                                className={`text-xs sm:text-[13px] leading-relaxed ${
-                                  isDark ? 'text-slate-200' : 'text-slate-800'
-                                }`}
-                              >
-                                <TranslatedTextBlock
-                                  itemId={`post_comm_${comm.id}`}
-                                  originalText={comm.content}
-                                  maxLines={6}
-                                />
                               </div>
                             </div>
-                          );
-                        })}
-                      </div>
+
+                            <div
+                              className={`text-xs leading-relaxed pl-5 ${
+                                isDark ? 'text-slate-300' : 'text-slate-700'
+                              }`}
+                            >
+                              <TranslatedTextBlock
+                                itemId={`post_comm_${comm.id}`}
+                                originalText={comm.content}
+                                maxLines={focusedPost ? 20 : 4}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -972,7 +1069,6 @@ export const PostsSection: React.FC<PostsSectionProps> = ({
                   placement="infeed-post"
                   adPreferences={adPreferences}
                   contextualTags={post.tags}
-                  onDismissAd={onDismissAd}
                   onOpenAdSettings={onOpenAdSettings}
                 />
               )}
@@ -980,7 +1076,7 @@ export const PostsSection: React.FC<PostsSectionProps> = ({
           );
         });
         })()}
-      </div>
+      </section>
     </div>
   );
 };

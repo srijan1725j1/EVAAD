@@ -56,6 +56,7 @@ export interface Debate {
   views: number;
   likes: number;
   imageUrl?: string;
+  videoUrl?: string;
   imageCaption?: string;
   referencePost?: ReferencePostEmbed;
   createdAt: string;
@@ -120,7 +121,8 @@ export type NotificationType =
   | 'post_comment'
   | 'post_like'
   | 'post_comment_like'
-  | 'post_referenced';
+  | 'post_referenced'
+  | 'broadcast';
 
 export interface AppNotification {
   id: string;
@@ -135,6 +137,18 @@ export interface AppNotification {
   side?: 'for' | 'against';
   read: boolean;
   createdAt: string;
+}
+
+export interface NotificationPreferences {
+  masterEnabled: boolean;
+  pushToastEnabled: boolean;
+  browserPushEnabled: boolean;
+  soundEnabled: boolean;
+  debateComments: boolean;
+  debateLikes: boolean;
+  postComments: boolean;
+  postLikes: boolean;
+  postMentionsAndRefs: boolean;
 }
 
 export type ModerationReportReason =

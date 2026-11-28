@@ -1,52 +1,69 @@
 import React, { useState } from 'react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { Download, Smartphone, Laptop, X, Share, PlusSquare, Check } from 'lucide-react';
+import { Download, Smartphone, X, Share, PlusSquare, Check, ShieldCheck, FileDown } from 'lucide-react';
 import { EvaadLogo } from './EvaadLogo';
 import { useTheme } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
 
 export const PWAInstallButton: React.FC = () => {
-  const { isInstallable, isInstalled, isIOS, install, markAsInstalled } = usePWAInstall();
+  const { isInstalled, isIOS, markAsInstalled } = usePWAInstall();
   const { isDark } = useTheme();
   const { t } = useLanguage();
   const [showModal, setShowModal] = useState(false);
+  const [downloadingApk, setDownloadingApk] = useState(false);
 
   // If already running standalone or marked as installed, hide the button completely
   if (isInstalled) {
     return null;
   }
 
-  const handleClick = async () => {
-    if (isInstallable) {
-      const accepted = await install();
-      if (!accepted) {
-        setShowModal(true);
-      }
-    } else {
-      setShowModal(true);
+  const handleDownloadApk = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    if (downloadingApk) return;
+    setDownloadingApk(true);
+    try {
+      const response = await fetch('/evaad.apk', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Failed to fetch APK');
+      const arrayBuffer = await response.arrayBuffer();
+      const blob = new Blob([arrayBuffer], {
+        type: 'application/vnd.android.package-archive',
+      });
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = 'evaad.apk';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch {
+      // Fallback to direct navigation
+      window.location.href = '/evaad.apk';
+    } finally {
+      setDownloadingApk(false);
     }
   };
 
   return (
     <>
       <button
-        onClick={handleClick}
-        title={t('installApp')}
-        className={`flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-1 rounded-full text-xs font-semibold transition-all cursor-pointer shadow-xs active:scale-95 shrink-0 border ${
+        onClick={() => setShowModal(true)}
+        title="Download Android App (.APK)"
+        aria-label="Download Android App (.APK)"
+        className={`flex items-center justify-center w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-full transition-all cursor-pointer shadow-xs active:scale-95 shrink-0 border ${
           isDark
-            ? 'bg-gradient-to-r from-cyan-500/15 to-rose-500/15 hover:from-cyan-500/25 hover:to-rose-500/25 text-white border-cyan-500/30 hover:border-cyan-400/50'
-            : 'bg-sky-50 hover:bg-sky-100 text-slate-800 border-sky-200 hover:border-sky-300'
+            ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/35 hover:border-emerald-400/60'
+            : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200 hover:border-emerald-300'
         }`}
       >
-        <Download className={`w-3.5 h-3.5 stroke-[2.2] shrink-0 ${isDark ? 'text-cyan-400' : 'text-sky-600'}`} />
-        <span className="hidden md:inline">{t('installApp')}</span>
+        <Download className={`w-4 h-4 stroke-[2.3] shrink-0 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
       </button>
 
-      {/* Install App Guide Modal */}
+      {/* Download Real Android .APK Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-in fade-in duration-200">
           <div
-            className={`relative w-full max-w-md rounded-2xl border p-6 shadow-2xl ${
+            className={`relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border p-5 sm:p-6 shadow-2xl ${
               isDark
                 ? 'bg-[#090d1a] border-[#1e293b] text-white'
                 : 'bg-white border-slate-200 text-slate-900'
@@ -64,7 +81,7 @@ export const PWAInstallButton: React.FC = () => {
             </button>
 
             {/* App Icon & Title */}
-            <div className="flex items-center gap-3.5 mb-5">
+            <div className="flex items-center gap-3.5 mb-4">
               <div
                 className={`w-14 h-14 rounded-2xl border flex items-center justify-center shadow-md shrink-0 ${
                   isDark ? 'bg-[#f8fafc] border-slate-700' : 'bg-slate-50 border-slate-200'
@@ -73,103 +90,82 @@ export const PWAInstallButton: React.FC = () => {
                 <EvaadLogo size={38} showText={false} />
               </div>
               <div>
-                <h3 className={`text-lg font-bold tracking-tight flex items-center gap-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  {t('installApp')} — evaad
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-500 border border-cyan-500/30">
-                    PWA
+                <h3 className={`text-base sm:text-lg font-bold tracking-tight flex items-center gap-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                  evaad for Android
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    v1.0.0 .APK
                   </span>
                 </h3>
                 <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Install to your home screen or desktop dock
+                  Official signed Android package (<code className="font-mono">evaad.apk</code>)
                 </p>
               </div>
             </div>
 
-            {/* Quick 1-click install button if available */}
-            {isInstallable && (
-              <div className="mb-5">
-                <button
-                  onClick={async () => {
-                    await install();
-                    setShowModal(false);
-                  }}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-sky-500 via-indigo-500 to-rose-500 hover:from-sky-400 hover:to-rose-400 text-white font-bold text-sm shadow-lg shadow-sky-500/20 transition-all cursor-pointer active:scale-98"
-                >
-                  <Download className="w-4 h-4 stroke-[2.5]" />
-                  <span>{t('installApp')}</span>
-                </button>
-              </div>
-            )}
-
-            {/* Platform Guides */}
-            <div className={`space-y-3 text-xs ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-              {/* iOS Guide */}
-              <div
-                className={`p-3.5 rounded-xl border ${
-                  isIOS
-                    ? 'bg-sky-500/10 border-sky-500/30'
-                    : isDark
-                    ? 'bg-white/[0.03] border-white/[0.06]'
-                    : 'bg-slate-50 border-slate-200'
-                }`}
+            {/* Direct Real .APK File Download Button */}
+            <div className="mb-4">
+              <a
+                href="/evaad.apk"
+                download="evaad.apk"
+                onClick={handleDownloadApk}
+                className="w-full flex items-center justify-center gap-2.5 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 hover:from-emerald-400 hover:to-sky-400 text-white font-bold text-sm shadow-lg shadow-emerald-500/25 transition-all cursor-pointer active:scale-98 no-underline"
               >
-                <div className={`flex items-center gap-2 font-semibold mb-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  <Smartphone className="w-4 h-4 text-sky-500" />
-                  <span>iPhone & iPad (Safari)</span>
-                </div>
-                <ol className={`list-decimal list-inside space-y-1 leading-relaxed pl-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  <li>
-                    Tap the{' '}
-                    <strong className={`inline-flex items-center gap-1 ${isDark ? 'text-slate-200' : 'text-slate-900'}`}>
-                      <Share className="w-3 h-3 inline text-sky-500" /> Share
-                    </strong>{' '}
-                    button in Safari's bottom toolbar.
-                  </li>
-                  <li>
-                    Scroll down and select{' '}
-                    <strong className={`inline-flex items-center gap-1 ${isDark ? 'text-slate-200' : 'text-slate-900'}`}>
-                      <PlusSquare className="w-3 h-3 inline text-rose-500" /> Add to Home Screen
-                    </strong>
-                    .
-                  </li>
-                  <li>
-                    Tap <strong className={isDark ? 'text-slate-200' : 'text-slate-900'}>Add</strong> in the top right to launch full-screen.
-                  </li>
-                </ol>
-              </div>
+                <FileDown className="w-4 h-4 stroke-[2.5]" />
+                <span>{downloadingApk ? 'Downloading evaad.apk...' : 'Download evaad.apk (Android)'}</span>
+              </a>
 
-              {/* Android & Chrome Guide */}
+              <div className={`mt-2 flex items-center justify-between px-1 text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                <span className="inline-flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                  Signed v1 + v2 APK (`app.evaad.client`)
+                </span>
+                <span className="font-mono">Android 5.0+</span>
+              </div>
+            </div>
+
+            {/* How to install the .apk file */}
+            <div className={`space-y-3 text-xs ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
               <div
                 className={`p-3.5 rounded-xl border ${
-                  isDark ? 'bg-white/[0.03] border-white/[0.06]' : 'bg-slate-50 border-slate-200'
+                  isDark
+                    ? 'bg-emerald-500/10 border-emerald-500/30'
+                    : 'bg-emerald-50/80 border-emerald-200'
                 }`}
               >
                 <div className={`flex items-center gap-2 font-semibold mb-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
                   <Smartphone className="w-4 h-4 text-emerald-500" />
-                  <span>Android (Chrome / Brave / Edge)</span>
+                  <span>How to install evaad.apk on Android</span>
                 </div>
-                <p className={`leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Tap the <strong className={isDark ? 'text-slate-200' : 'text-slate-900'}>three dots menu (⋮)</strong> at the top right of the browser and choose{' '}
-                  <strong className={isDark ? 'text-slate-200' : 'text-slate-900'}>Install app</strong> or{' '}
-                  <strong className={isDark ? 'text-slate-200' : 'text-slate-900'}>Add to Home screen</strong>.
-                </p>
+                <ol className={`list-decimal list-inside space-y-1.5 leading-relaxed pl-1 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                  <li>
+                    Tap <strong className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>Download evaad.apk</strong> above to save the <code className="font-mono">.apk</code> file to your phone.
+                  </li>
+                  <li>
+                    Open <strong className={isDark ? 'text-white' : 'text-slate-900'}>evaad.apk</strong> from your notification bar or your <strong className={isDark ? 'text-white' : 'text-slate-900'}>Downloads / Files</strong> folder.
+                  </li>
+                  <li>
+                    If prompted by Android, enable <strong className={isDark ? 'text-white' : 'text-slate-900'}>Allow from this source</strong> and tap <strong className={isDark ? 'text-white' : 'text-slate-900'}>Install</strong>.
+                  </li>
+                </ol>
               </div>
 
-              {/* Desktop Mac / Windows Guide */}
-              <div
-                className={`p-3.5 rounded-xl border ${
-                  isDark ? 'bg-white/[0.03] border-white/[0.06]' : 'bg-slate-50 border-slate-200'
-                }`}
-              >
-                <div className={`flex items-center gap-2 font-semibold mb-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  <Laptop className="w-4 h-4 text-purple-500" />
-                  <span>Desktop (Chrome, Edge, Brave, Safari)</span>
+              {isIOS && (
+                <div
+                  className={`p-3.5 rounded-xl border ${
+                    isDark ? 'bg-sky-500/10 border-sky-500/30' : 'bg-sky-50 border-sky-200'
+                  }`}
+                >
+                  <div className={`flex items-center gap-2 font-semibold mb-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    <Smartphone className="w-4 h-4 text-sky-500" />
+                    <span>iPhone & iPad (Safari)</span>
+                  </div>
+                  <p className={`leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                    iOS does not support Android <code className="font-mono">.apk</code> files. On iPhone, tap{' '}
+                    <Share className="w-3 h-3 inline text-sky-500" /> <strong>Share</strong> →{' '}
+                    <PlusSquare className="w-3 h-3 inline text-rose-500" /> <strong>Add to Home Screen</strong>.
+                  </p>
                 </div>
-                <p className={`leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Look for the <strong className={isDark ? 'text-slate-200' : 'text-slate-900'}>Install icon (⊕ or ⬇)</strong> on the right side of the browser URL address bar, or click browser menu →{' '}
-                  <strong className={isDark ? 'text-slate-200' : 'text-slate-900'}>Install evaad</strong>.
-                </p>
-              </div>
+              )}
             </div>
 
             <div className={`mt-5 pt-4 border-t flex items-center justify-between gap-2 ${isDark ? 'border-white/[0.08]' : 'border-slate-200'}`}>
@@ -203,3 +199,5 @@ export const PWAInstallButton: React.FC = () => {
     </>
   );
 };
+
+

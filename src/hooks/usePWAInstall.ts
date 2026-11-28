@@ -44,6 +44,8 @@ export function usePWAInstall() {
   );
   const [isInstalled, setIsInstalled] = useState<boolean>(() => checkIsCurrentlyInstalled());
   const [isIOS, setIsIOS] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
+  const [isInIframe, setIsInIframe] = useState(false);
 
   const markAsInstalled = useCallback(() => {
     try {
@@ -58,6 +60,12 @@ export function usePWAInstall() {
   useEffect(() => {
     if (checkIsCurrentlyInstalled()) {
       setIsInstalled(true);
+    }
+
+    try {
+      setIsInIframe(window.self !== window.top);
+    } catch {
+      setIsInIframe(true);
     }
 
     // Check navigator.getInstalledRelatedApps if supported (Chrome/Android)
@@ -75,10 +83,12 @@ export function usePWAInstall() {
         .catch(() => {});
     }
 
-    // Detect iOS devices
+    // Detect iOS and Android devices
     const userAgent = window.navigator.userAgent.toLowerCase();
     const isIOSDevice = /iphone|ipad|ipod/.test(userAgent);
+    const isAndroidDevice = /android/.test(userAgent);
     setIsIOS(isIOSDevice);
+    setIsAndroid(isAndroidDevice);
 
     const mediaQuery = window.matchMedia('(display-mode: standalone)');
     const handleDisplayModeChange = (e: MediaQueryListEvent) => {
@@ -131,11 +141,22 @@ export function usePWAInstall() {
     return false;
   };
 
+  const openInAndroidChrome = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const { host, pathname, search, hash, protocol } = window.location;
+    const scheme = protocol.replace(':', '') || 'https';
+    const intentUrl = `intent://${host}${pathname}${search}${hash}#Intent;scheme=${scheme};package=com.android.chrome;end`;
+    window.location.href = intentUrl;
+  }, []);
+
   return {
     isInstallable: !!(deferredPrompt || globalDeferredPrompt),
     isInstalled,
     isIOS,
+    isAndroid,
+    isInIframe,
     install,
+    openInAndroidChrome,
     markAsInstalled,
   };
 }

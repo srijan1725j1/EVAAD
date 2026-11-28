@@ -8,7 +8,6 @@ import {
   Send,
   Check,
   Share2,
-  Sparkles,
   Heart,
   Mic,
   MicOff,
@@ -23,8 +22,11 @@ import {
   CheckCheck,
   CornerDownRight,
   X,
-  VenetianMask,
   Flag,
+  Eye,
+  MessageCircle,
+  ThumbsUp,
+  ThumbsDown,
 } from 'lucide-react';
 import { ExpandableText } from './ExpandableText';
 import { TranslatedTextBlock } from './TranslatedTextBlock';
@@ -38,6 +40,8 @@ import { EditDebateModal } from './EditDebateModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { EvaadLogo } from './EvaadLogo';
 import { ReferencePostCard } from './ReferencePostCard';
+import { AdUnitCard } from './AdUnitCard';
+import { AdPreferences } from '../utils/adPersonalization';
 import { useTheme } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
 
@@ -45,7 +49,6 @@ interface DebateChatViewProps {
   debate: Debate;
   argumentsList: Argument[];
   currentAuthor: Author;
-  ambientEnabled: boolean;
   userVote?: 'for' | 'against';
   isDebateLiked?: boolean;
   userArgLikes: Record<string, boolean>;
@@ -56,7 +59,6 @@ interface DebateChatViewProps {
   onToggleArgLike: (argumentId: string) => void;
   onReportDebate?: (debate: Debate) => void;
   onReportArgument?: (arg: Argument) => void;
-  onToggleAmbient: () => void;
   onAddArgument: (side: 'for' | 'against', content: string) => void;
   onUpdateArgumentAuthenticity?: (argumentId: string, result: AuthenticityResult) => void;
   onUpdateDebateSummary?: (summary: DebateSummary) => void;
@@ -67,13 +69,14 @@ interface DebateChatViewProps {
   onOpenSettings?: () => void;
   onOpenOriginalPost?: (postId: string) => void;
   headerNotificationSlot?: React.ReactNode;
+  adPreferences?: AdPreferences;
+  isAdmin?: boolean;
 }
 
 export const DebateChatView: React.FC<DebateChatViewProps> = ({
   debate,
   argumentsList,
   currentAuthor,
-  ambientEnabled,
   userVote,
   isDebateLiked = false,
   userArgLikes,
@@ -84,7 +87,6 @@ export const DebateChatView: React.FC<DebateChatViewProps> = ({
   onToggleArgLike,
   onReportDebate,
   onReportArgument,
-  onToggleAmbient,
   onAddArgument,
   onUpdateArgumentAuthenticity,
   onUpdateDebateSummary,
@@ -95,6 +97,8 @@ export const DebateChatView: React.FC<DebateChatViewProps> = ({
   onOpenSettings,
   onOpenOriginalPost,
   headerNotificationSlot,
+  adPreferences,
+  isAdmin = false,
 }) => {
   const { isDark } = useTheme();
   const { language, t, registerTextsForTranslation, getTranslatedEntry, isShowingOriginal } = useLanguage();
@@ -132,6 +136,7 @@ export const DebateChatView: React.FC<DebateChatViewProps> = ({
 
   // Direct Reply / Challenge state
   const [replyingToArg, setReplyingToArg] = useState<Argument | null>(null);
+  const composerInputRef = React.useRef<HTMLTextAreaElement | null>(null);
 
   // Auto-scroll and highlight target argument if deep-linked via URL (?arg=...)
   useEffect(() => {
@@ -192,9 +197,10 @@ export const DebateChatView: React.FC<DebateChatViewProps> = ({
     totalVotes > 0 ? Math.round((debate.forVotes / totalVotes) * 100) : 50;
   const againstPercent = 100 - forPercent;
 
-  // Check if current user is debate author
+  // Check if current user is debate author or platform admin
   const isDebateAuthor = Boolean(
-    (debate.author.uid && currentAuthor.uid && debate.author.uid === currentAuthor.uid) ||
+    isAdmin ||
+      (debate.author.uid && currentAuthor.uid && debate.author.uid === currentAuthor.uid) ||
       (debate.author.handle && currentAuthor.handle && debate.author.handle === currentAuthor.handle) ||
       (!debate.author.uid && debate.author.name === currentAuthor.name)
   );
@@ -361,33 +367,30 @@ export const DebateChatView: React.FC<DebateChatViewProps> = ({
       {/* Offline connectivity indicator */}
       <OfflineIndicator />
 
-      {/* Background Ambient Glow (soft & subtle) */}
-      {ambientEnabled && (
-        <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-          <div
-            className="absolute -top-32 -left-32 w-96 h-96 rounded-full blur-[160px] opacity-[0.08] transition-opacity duration-700"
-            style={{ background: 'radial-gradient(circle, #0284c7 0%, transparent 70%)' }}
-          />
-          <div
-            className="absolute -top-32 -right-32 w-96 h-96 rounded-full blur-[160px] opacity-[0.08] transition-opacity duration-700"
-            style={{ background: 'radial-gradient(circle, #be123c 0%, transparent 70%)' }}
-          />
-        </div>
-      )}
-
       {/* Top Header */}
       <header className={`sticky top-0 z-30 backdrop-blur-md border-b px-3 sm:px-5 py-2 sm:py-3 transition-colors ${
         isDark ? 'bg-black/90 border-[#141928]' : 'bg-white/90 border-slate-200 shadow-xs'
       }`}>
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
           <button
-            onClick={onBack}
-            className={`flex items-center gap-1.5 py-1 pr-2 rounded-xl text-sm transition-colors cursor-pointer shrink-0 ${
-              isDark ? 'text-slate-300 hover:text-white active:bg-white/5' : 'text-slate-600 hover:text-slate-900 active:bg-slate-100'
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onBack();
+            }}
+            aria-label="Back to Feed"
+            title="Back to Feed"
+            className={`flex items-center gap-2 py-1 px-2 rounded-xl text-sm transition-colors cursor-pointer shrink-0 border ${
+              isDark
+                ? 'bg-white/[0.04] border-white/[0.08] text-slate-200 hover:text-white hover:bg-white/[0.08] active:bg-white/10'
+                : 'bg-slate-100 border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-200 active:bg-slate-300'
             }`}
           >
             <ArrowLeft className="w-4 h-4 shrink-0" />
-            <EvaadLogo size={22} textSize="font-bold text-base sm:text-lg tracking-tight" />
+            <span className="text-xs font-bold">Back</span>
+            <span className={isDark ? 'text-slate-600' : 'text-slate-300'}>|</span>
+            <EvaadLogo size={20} textSize="font-bold text-sm sm:text-base tracking-tight" />
           </button>
 
           {/* Right Header: Views + Args + Language + Settings + Share */}
@@ -397,30 +400,20 @@ export const DebateChatView: React.FC<DebateChatViewProps> = ({
               <PWAInstallButton />
             </div>
 
-            {/* Ambient Toggle Button (hidden on mobile inside post view) */}
-            <button
-              onClick={onToggleAmbient}
-              title="Toggle Ambient Glow"
-              className={`hidden sm:flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                ambientEnabled
-                  ? isDark
-                    ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
-                    : 'bg-sky-50 text-sky-700 border border-sky-200'
-                  : isDark
-                  ? 'bg-white/[0.04] text-slate-400 border border-transparent hover:text-white'
-                  : 'bg-slate-100 text-slate-600 border border-transparent hover:text-slate-900'
-              }`}
+            <span
+              className="hidden lg:inline-flex items-center gap-1 whitespace-nowrap tabular-nums"
+              title={`${formatCompactNumber(debate.views)} ${t('views')}`}
             >
-              <Sparkles className="w-3 h-3 text-sky-400" />
-              <span>{t('ambient')}</span>
-            </button>
-
-            <span className="hidden lg:inline whitespace-nowrap tabular-nums">
-              <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{formatCompactNumber(debate.views)}</strong> {t('views')}
+              <Eye className="w-3.5 h-3.5 opacity-75 shrink-0" />
+              <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{formatCompactNumber(debate.views)}</strong>
             </span>
             <span className="hidden lg:inline">·</span>
-            <span className="hidden lg:inline whitespace-nowrap tabular-nums">
-              <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{formatCompactNumber(argumentsList.length)}</strong> {t('args')}
+            <span
+              className="hidden lg:inline-flex items-center gap-1 whitespace-nowrap tabular-nums"
+              title={`${formatCompactNumber(argumentsList.length)} ${t('arguments')}`}
+            >
+              <MessageCircle className="w-3.5 h-3.5 opacity-75 shrink-0" />
+              <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{formatCompactNumber(argumentsList.length)}</strong>
             </span>
 
             {/* Language Selector Dropdown */}
@@ -429,31 +422,21 @@ export const DebateChatView: React.FC<DebateChatViewProps> = ({
             {/* Notification Bell Slot */}
             {headerNotificationSlot}
 
-            {/* Anonymous Debate Persona Badge in top bar */}
+            {/* Clean Icon-Only Settings Button in Top Bar */}
             {onOpenSettings && (
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  onClick={onOpenSettings}
-                  className={`flex items-center gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1 rounded-full border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    isDark
-                      ? 'bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/15 text-emerald-200'
-                      : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100 text-emerald-800'
-                  }`}
-                  title={`100% Anonymous Debate Persona: ${currentAuthor.handle} · Click to customize`}
-                >
-                  <div
-                    className="w-5 h-5 rounded-full flex items-center justify-center font-bold text-[9px] text-white shrink-0"
-                    style={{ backgroundColor: currentAuthor.avatarColor }}
-                  >
-                    {currentAuthor.initials}
-                  </div>
-                  <VenetianMask className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span className="hidden md:inline text-xs font-mono truncate max-w-[95px]">
-                    {currentAuthor.handle}
-                  </span>
-                  <SettingsIcon className="w-3.5 h-3.5 text-slate-400 hidden sm:inline" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                title={t('settings')}
+                aria-label={t('settings')}
+                className={`flex items-center justify-center w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-full border transition-colors cursor-pointer shrink-0 ${
+                  isDark
+                    ? 'bg-white/[0.04] border-white/[0.08] hover:bg-white/[0.09] text-slate-300 hover:text-white'
+                    : 'bg-slate-100 border-slate-200 hover:bg-slate-200 text-slate-700 hover:text-slate-900'
+                }`}
+              >
+                <SettingsIcon className="w-4 h-4" />
+              </button>
             )}
 
             {/* Quick Share button in top bar */}
@@ -484,484 +467,522 @@ export const DebateChatView: React.FC<DebateChatViewProps> = ({
         </div>
       </header>
 
-      {/* Main Container */}
-      <main className="max-w-5xl w-full mx-auto px-2.5 sm:px-4 md:px-6 pt-3 sm:pt-5 pb-40 sm:pb-36 flex-1 flex flex-col relative z-10">
-        {/* Main Debate Card Header with Subtle Ambient Glow */}
-        <div className="relative mb-4 sm:mb-5">
-          {ambientEnabled && (
-            <div
-              className="absolute -inset-2 sm:-inset-4 rounded-3xl blur-2xl sm:blur-3xl pointer-events-none transition-all duration-700 opacity-[0.07]"
-              style={{
-                background: `radial-gradient(ellipse at 25% 50%, #0284c7, transparent 70%), radial-gradient(ellipse at 75% 50%, #be123c, transparent 70%)`,
-              }}
-            />
-          )}
-
-          <div className={`relative rounded-2xl p-3.5 sm:p-5 shadow-sm backdrop-blur-sm border ${
-            isDark
-              ? 'bg-[#060810]/95 border-[#141928]'
-              : 'bg-white border-slate-200'
-          }`}>
-            {/* Author Row & Action Buttons (Stacks cleanly on mobile, side-by-side on desktop) */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
-              {/* Author Info */}
-              <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <div
-                    className="w-4 h-4 rounded-full flex items-center justify-center font-bold text-[7px] text-white shrink-0 opacity-80"
-                    style={{ backgroundColor: debate.author.avatarColor }}
-                  >
-                    {debate.author.initials}
-                  </div>
-
-                  <span className={`text-xs font-medium truncate max-w-[130px] sm:max-w-none ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                    {debate.author.name}
-                  </span>
-                  {debate.author.handle &&
-                    debate.author.handle !== debate.author.name &&
-                    debate.author.handle !== `@${debate.author.name.replace(/^u\//, '')}` && (
-                      <span className={`text-xs font-mono truncate hidden sm:inline ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                        {debate.author.handle}
-                      </span>
-                    )}
-                  <span className={isDark ? 'text-slate-600' : 'text-slate-300'}>·</span>
-                  <span className={`text-xs font-mono shrink-0 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                    {formatRelativeTime(debate.createdAt)}
-                  </span>
-                </div>
-
-                {/* Mobile Author Actions (Edit & Delete) */}
-                {isDebateAuthor && (
-                  <div className="flex sm:hidden items-center gap-1">
-                    <button
-                      onClick={() => setIsEditDebateOpen(true)}
-                      className={`p-1 rounded-md text-xs transition-colors cursor-pointer ${
-                        isDark ? 'text-slate-400 hover:text-white hover:bg-white/5' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
-                      }`}
-                      title="Edit debate"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={handleDeleteDebateClick}
-                      className="p-1 rounded-md text-xs text-rose-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                      title="Delete debate"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
+      {/* Main Container — Flat Partitioned Layout for Maximum Readability */}
+      <main className="max-w-5xl w-full mx-auto px-3 sm:px-5 pt-2.5 sm:pt-4 pb-24 flex-1 flex flex-col relative z-10">
+        {/* 1. Debate Post Section (Flat with Bottom Partition — No Extra Box) */}
+        <section
+          className={`pb-3 mb-2 border-b ${
+            isDark ? 'border-[#141928]' : 'border-slate-200'
+          }`}
+        >
+          {/* Top Metadata Row: Author · Time · Views + Edit/Delete */}
+          <div className="flex items-center justify-between gap-2 mb-1.5 text-xs">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div
+                className="w-4 h-4 rounded-full flex items-center justify-center font-bold text-[8px] text-white shrink-0"
+                style={{ backgroundColor: debate.author.avatarColor }}
+              >
+                {debate.author.initials}
               </div>
 
-              {/* Action Buttons Row: Desktop Edit/Delete + AI Insights + Like + Share */}
-              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                {/* Desktop Author actions: Edit & Delete Debate */}
-                {isDebateAuthor && (
-                  <div className="hidden sm:flex items-center gap-1 mr-1 border-r pr-2 border-slate-200 dark:border-white/10">
-                    <button
-                      onClick={() => setIsEditDebateOpen(true)}
-                      className={`p-1 rounded-md text-xs transition-colors cursor-pointer ${
-                        isDark ? 'text-slate-400 hover:text-white hover:bg-white/5' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
-                      }`}
-                      title="Edit debate proposition"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={handleDeleteDebateClick}
-                      className="p-1 rounded-md text-xs text-rose-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                      title="Delete debate"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
+              <span
+                className={`font-medium truncate ${
+                  isDark ? 'text-slate-300' : 'text-slate-700'
+                }`}
+              >
+                {debate.author.name}
+              </span>
 
-                {/* AI Insights Button */}
-                <button
-                  onClick={() => setIsAiDrawerOpen(true)}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono transition-colors cursor-pointer border ${
-                    isDark
-                      ? 'bg-sky-950/40 text-sky-300 hover:bg-sky-950/70 border-sky-800/40'
-                      : 'bg-sky-50 text-sky-700 hover:bg-sky-100 border-sky-200'
-                  }`}
-                >
-                  <Bot className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                  <span>{t('aiInsights')}</span>
-                </button>
-
-                {/* Post Like Button on Header */}
-                <button
-                  onClick={() => onToggleDebateLike?.(debate.id)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono transition-all cursor-pointer border ${
-                    isDebateLiked
-                      ? 'bg-rose-950/40 text-rose-400 border-rose-800/50'
-                      : isDark
-                      ? 'bg-[#090d18] text-slate-400 hover:text-slate-200 border-[#141e33]'
-                      : 'bg-slate-100 text-slate-600 hover:text-slate-900 border-slate-200'
-                  }`}
-                  title={isDebateLiked ? 'Unlike debate post' : 'Like debate post'}
-                >
-                  <Heart
-                    className={`w-3.5 h-3.5 transition-transform active:scale-125 shrink-0 ${
-                      isDebateLiked ? 'fill-rose-500 text-rose-500' : ''
+              {debate.author.handle &&
+                debate.author.handle !== debate.author.name &&
+                debate.author.handle !== `@${debate.author.name.replace(/^u\//, '')}` && (
+                  <span
+                    className={`font-mono truncate hidden sm:inline ${
+                      isDark ? 'text-slate-500' : 'text-slate-400'
                     }`}
-                  />
-                  <span className="tabular-nums font-semibold">
-                    {formatCompactNumber(debate.likes)}
-                  </span>
-                </button>
-
-                {/* Debate Post Share Button */}
-                <button
-                  onClick={handleShareDebate}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono transition-all cursor-pointer border ${
-                    copiedDebate
-                      ? 'bg-emerald-950/40 text-emerald-400 border-emerald-700/50'
-                      : isDark
-                      ? 'bg-[#090d18] text-slate-400 hover:text-slate-200 border-[#141e33]'
-                      : 'bg-slate-100 text-slate-600 hover:text-slate-900 border-slate-200'
-                  }`}
-                  title={t('share')}
-                >
-                  {copiedDebate ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[2.5] shrink-0" />
-                      <span className="text-emerald-400 font-semibold">{t('copied')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Share2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>{t('share')}</span>
-                    </>
-                  )}
-                </button>
-
-                {/* Anonymous Report Debate Button */}
-                {onReportDebate && (
-                  <button
-                    type="button"
-                    onClick={() => onReportDebate(debate)}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono transition-all cursor-pointer border ${
-                      reportedItems[debate.id]
-                        ? 'bg-amber-950/40 text-amber-400 border-amber-700/50 font-semibold'
-                        : isDark
-                        ? 'bg-[#090d18] text-slate-400 hover:text-rose-400 border-[#141e33]'
-                        : 'bg-slate-100 text-slate-600 hover:text-rose-600 border-slate-200'
-                    }`}
-                    title={
-                      reportedItems[debate.id]
-                        ? 'Flagged anonymously for moderation'
-                        : 'Report debate anonymously (zero identity link)'
-                    }
                   >
-                    <Flag
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        reportedItems[debate.id] ? 'fill-amber-400/30 text-amber-400' : ''
-                      }`}
-                    />
-                    <span>{reportedItems[debate.id] ? 'Reported' : 'Report'}</span>
-                  </button>
+                    {debate.author.handle}
+                  </span>
                 )}
-              </div>
+
+              <span className={isDark ? 'text-slate-600' : 'text-slate-300'}>·</span>
+              <span
+                className={`font-mono shrink-0 tabular-nums ${
+                  isDark ? 'text-slate-500' : 'text-slate-400'
+                }`}
+              >
+                {formatRelativeTime(debate.createdAt)}
+              </span>
             </div>
 
-            {/* Debate Proposition with Translation & "See original" toggle */}
-            <h1 className={`text-lg sm:text-xl font-bold leading-snug mb-3 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-              <TranslatedTextBlock
-                itemId={`view_debate_${debate.id}`}
-                originalText={debate.title}
-                maxLines={6}
-              />
-            </h1>
-
-            {/* Quoted Reference Post / Statement (if this debate references a Post) */}
-            {debate.referencePost && (
-              <div className="mb-4">
-                <ReferencePostCard
-                  reference={debate.referencePost}
-                  onOpenOriginalPost={onOpenOriginalPost}
-                />
-              </div>
-            )}
-
-            {/* Optional Image Attachment */}
-            {debate.imageUrl && (
-              <div className={`mb-4 rounded-xl overflow-hidden border max-h-96 flex flex-col ${
-                isDark ? 'border-[#161f36] bg-[#03060c]' : 'border-slate-200 bg-slate-50'
-              }`}>
-                <img
-                  src={debate.imageUrl}
-                  alt={debate.title}
-                  className="w-full h-auto object-contain max-h-96 rounded-t-xl"
-                />
-                {debate.imageCaption && (
-                  <p className={`px-3.5 py-2 text-xs border-t ${
-                    isDark ? 'text-slate-400 bg-[#060a14] border-[#141b2e]' : 'text-slate-600 bg-slate-100 border-slate-200'
-                  }`}>
-                    {isShowingOriginal(`view_debate_${debate.id}`)
-                      ? debate.imageCaption
-                      : getTranslatedEntry(debate.imageCaption)?.translatedText || debate.imageCaption}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* Live Vote Poll Bar & 1-Tap Vote Buttons */}
-            <div className={`pt-2.5 border-t ${isDark ? 'border-[#141928]' : 'border-slate-100'}`}>
-              <div className="flex items-center justify-between text-xs font-semibold mb-2 font-mono">
-                <span className="text-[#0284c7] dark:text-[#38bdf8] font-bold">
-                  {forPercent}% {t('for')} ({formatCompactNumber(debate.forVotes)} {t('votes')})
+            <div className="flex items-center gap-2 shrink-0">
+              <span
+                className={`inline-flex items-center gap-1 font-mono tabular-nums ${
+                  isDark ? 'text-slate-400' : 'text-slate-500'
+                }`}
+                title={`${formatCompactNumber(debate.views)} ${t('views')}`}
+              >
+                <Eye className="w-3.5 h-3.5 opacity-75 shrink-0" />
+                <span className={`font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                  {formatCompactNumber(debate.views)}
                 </span>
-                <span className="text-[#be123c] dark:text-[#fb7185] font-bold">
-                  {againstPercent}% {t('against')} ({formatCompactNumber(debate.againstVotes)} {t('votes')})
-                </span>
-              </div>
+              </span>
 
-              {/* Poll Bar */}
-              <div className="relative mb-3.5">
-                {ambientEnabled ? (
-                  <>
-                    <div
-                      className="absolute -inset-1 rounded-full blur-md opacity-20 pointer-events-none transition-all duration-500"
-                      style={{
-                        background: `linear-gradient(90deg, #0284c7 0%, #38bdf8 ${Math.max(0, forPercent - 12)}%, #7c3aed ${forPercent}%, #f43f5e ${Math.min(100, forPercent + 12)}%, #9f1239 100%)`,
-                      }}
-                    />
-                    <div className={`relative h-2.5 w-full rounded-full overflow-hidden p-[1px] shadow-inner ${isDark ? 'bg-[#0c101d]' : 'bg-slate-200'}`}>
-                      <div
-                        className="h-full w-full rounded-full transition-all duration-500"
-                        style={{
-                          background: `linear-gradient(90deg, #0284c7 0%, #0ea5e9 ${Math.max(0, forPercent - 12)}%, #6366f1 ${forPercent}%, #e11d48 ${Math.min(100, forPercent + 12)}%, #9f1239 100%)`,
-                        }}
-                      />
-                    </div>
-                  </>
-                ) : (
-                  <div className={`relative h-2.5 w-full rounded-full overflow-hidden shadow-inner flex ${isDark ? 'bg-[#0c101d]' : 'bg-slate-200'}`}>
-                    <div
-                      className="h-full bg-[#0284c7] transition-all duration-300"
-                      style={{ width: `${forPercent}%` }}
-                      title={`${forPercent}% ${t('for')}`}
-                    />
-                    <div
-                      className="h-full bg-[#be123c] transition-all duration-300"
-                      style={{ width: `${againstPercent}%` }}
-                      title={`${againstPercent}% ${t('against')}`}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* 1-Tap Vote Buttons (clicking active vote returns to neutral) */}
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  onClick={() => onVote('for')}
-                  title={userVote === 'for' ? t('resetVoteTip') : t('voteFor')}
-                  className={`py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    userVote === 'for'
-                      ? 'bg-sky-600 text-white font-bold ring-1 ring-sky-400 shadow-sm'
-                      : isDark
-                      ? 'bg-[#090d18] hover:bg-[#0e1424] text-sky-400 border border-[#141e33]'
-                      : 'bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200'
-                  }`}
-                >
-                  {userVote === 'for' && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                  <span>{userVote === 'for' ? t('votedFor') : t('voteFor')}</span>
-                </button>
-
-                <button
-                  onClick={() => onVote('against')}
-                  title={userVote === 'against' ? t('resetVoteTip') : t('voteAgainst')}
-                  className={`py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    userVote === 'against'
-                      ? 'bg-rose-600 text-white font-bold ring-1 ring-rose-400 shadow-sm'
-                      : isDark
-                      ? 'bg-[#090d18] hover:bg-[#0e1424] text-rose-400 border border-[#141e33]'
-                      : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
-                  }`}
-                >
-                  {userVote === 'against' && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                  <span>{userVote === 'against' ? t('votedAgainst') : t('voteAgainst')}</span>
-                </button>
-              </div>
-
-              {userVote && (
-                <div className="flex items-center justify-center gap-1.5 mt-2">
-                  <p className={`text-[11px] font-mono text-center transition-colors ${
-                    isDark ? 'text-slate-400' : 'text-slate-500'
-                  }`}>
-                    {t('resetVoteTip')}
-                  </p>
+              {isDebateAuthor && (
+                <div className="flex items-center gap-1 pl-1 border-l border-slate-200 dark:border-white/10">
+                  <button
+                    onClick={() => setIsEditDebateOpen(true)}
+                    className={`p-1 rounded text-xs transition-colors cursor-pointer ${
+                      isDark
+                        ? 'text-slate-400 hover:text-white'
+                        : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                    title="Edit debate"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={handleDeleteDebateClick}
+                    className="p-1 rounded text-xs text-rose-400 hover:text-rose-500 transition-colors cursor-pointer"
+                    title="Delete debate"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               )}
             </div>
           </div>
-        </div>
 
-        {/* View Filter Controls (Horizontally scrollable on narrow mobile screens) */}
-        <div className={`flex flex-col sm:flex-row sm:items-center justify-between border-b pb-2.5 mb-4 gap-2 text-xs ${
-          isDark ? 'border-[#141928]' : 'border-slate-200'
-        }`}>
-          <div className="flex items-center gap-2">
-            {filter === 'live' ? (
-              <span className="flex items-center gap-1.5 text-emerald-500 font-mono font-semibold whitespace-nowrap">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                </span>
-                {t('liveStream')}
-              </span>
-            ) : (
-              <span className={`font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                {t('alternatingSorted')}
-              </span>
-            )}
-          </div>
+          {/* Debate Proposition Title */}
+          <h1
+            className={`text-[17px] sm:text-xl font-bold leading-snug tracking-[-0.01em] mb-2.5 ${
+              isDark ? 'text-white' : 'text-slate-900'
+            }`}
+          >
+            <TranslatedTextBlock
+              itemId={`view_debate_${debate.id}`}
+              originalText={debate.title}
+              maxLines={6}
+            />
+          </h1>
 
-          <div className={`flex items-center gap-1 p-1 rounded-xl border overflow-x-auto no-scrollbar ${
-            isDark ? 'bg-[#060810] border-[#141928]' : 'bg-slate-100 border-slate-200'
-          }`}>
-            <button
-              onClick={() => setFilter('live')}
-              className={`px-3 py-1 rounded-lg font-medium transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-                filter === 'live'
-                  ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-700 shadow-sm font-bold'
-                  : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+          {/* Quoted Reference Post / Statement */}
+          {debate.referencePost && (
+            <div className="mb-2.5">
+              <ReferencePostCard
+                reference={debate.referencePost}
+                onOpenOriginalPost={onOpenOriginalPost}
+              />
+            </div>
+          )}
+
+          {/* Optional Image or Video Attachment */}
+          {(debate.videoUrl || debate.imageUrl) && (
+            <div
+              className={`mb-2.5 rounded-xl overflow-hidden border ${
+                isDark ? 'border-[#161f36] bg-[#04070e]' : 'border-slate-200 bg-slate-50'
               }`}
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span>{t('live')}</span>
+              {debate.videoUrl ? (
+                <div className="relative w-full aspect-video max-h-80 bg-black overflow-hidden">
+                  <video
+                    src={debate.videoUrl}
+                    poster={debate.imageUrl}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="w-full h-full object-contain block"
+                  />
+                </div>
+              ) : (
+                <div className="relative w-full max-h-80 bg-black overflow-hidden">
+                  <img
+                    src={debate.imageUrl}
+                    alt={debate.title}
+                    className="w-full max-h-80 object-cover block"
+                  />
+                </div>
+              )}
+              {debate.imageCaption && (
+                <p
+                  className={`px-3 py-1.5 text-xs border-t ${
+                    isDark
+                      ? 'text-slate-400 bg-[#060a14] border-[#141b2e]'
+                      : 'text-slate-600 bg-slate-100 border-slate-200'
+                  }`}
+                >
+                  {isShowingOriginal(`view_debate_${debate.id}`)
+                    ? debate.imageCaption
+                    : getTranslatedEntry(debate.imageCaption)?.translatedText || debate.imageCaption}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Compact 1-Line Interactive Poll Bar (Tap Either End to Vote) */}
+          <div className="flex items-center gap-2 text-xs font-mono mb-2.5 tabular-nums">
+            <button
+              type="button"
+              onClick={() => onVote('for')}
+              aria-pressed={userVote === 'for'}
+              title={userVote === 'for' ? t('resetVoteTip') : t('voteFor')}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold shrink-0 cursor-pointer transition-colors ${
+                userVote === 'for'
+                  ? 'bg-sky-500/20 text-sky-400 ring-1 ring-sky-500/40'
+                  : 'text-[#0284c7] dark:text-[#38bdf8] hover:bg-sky-500/10'
+              }`}
+            >
+              {userVote === 'for' && <Check className="w-3 h-3 stroke-[3]" />}
+              <ThumbsUp className="w-3.5 h-3.5" />
+              <span>{forPercent}%</span>
+              <span className="font-normal opacity-75">
+                ({formatCompactNumber(debate.forVotes)})
+              </span>
             </button>
 
+            <div
+              className={`h-1.5 sm:h-2 flex-1 rounded-full overflow-hidden flex ${
+                isDark ? 'bg-[#111827]' : 'bg-slate-200'
+              }`}
+              role="progressbar"
+              aria-valuenow={forPercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className="h-full bg-[#0284c7] dark:bg-[#0ea5e9] transition-all duration-300"
+                style={{ width: `${forPercent}%` }}
+              />
+              <div
+                className="h-full bg-[#be123c] dark:bg-[#f43f5e] transition-all duration-300"
+                style={{ width: `${againstPercent}%` }}
+              />
+            </div>
+
             <button
+              type="button"
+              onClick={() => onVote('against')}
+              aria-pressed={userVote === 'against'}
+              title={userVote === 'against' ? t('resetVoteTip') : t('voteAgainst')}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold shrink-0 cursor-pointer transition-colors ${
+                userVote === 'against'
+                  ? 'bg-rose-500/20 text-rose-400 ring-1 ring-rose-500/40'
+                  : 'text-[#be123c] dark:text-[#fb7185] hover:bg-rose-500/10'
+              }`}
+            >
+              <span className="font-normal opacity-75">
+                ({formatCompactNumber(debate.againstVotes)})
+              </span>
+              <span>{againstPercent}%</span>
+              <ThumbsDown className="w-3.5 h-3.5" />
+              {userVote === 'against' && <Check className="w-3 h-3 stroke-[3]" />}
+            </button>
+          </div>
+
+          {/* Equally Spaced Post Action Row */}
+          <div className="w-full flex items-center justify-between text-xs font-mono pt-1">
+            {/* Comments Count */}
+            <span
+              className={`inline-flex items-center gap-1 tabular-nums ${
+                isDark ? 'text-slate-400' : 'text-slate-600'
+              }`}
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>{formatCompactNumber(argumentsList.length)}</span>
+            </span>
+
+            {/* AI Insights */}
+            <button
+              onClick={() => setIsAiDrawerOpen(true)}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                isDark
+                  ? 'text-sky-400 hover:bg-sky-500/10'
+                  : 'text-sky-700 hover:bg-sky-50'
+              }`}
+            >
+              <Bot className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('aiInsights')}</span>
+            </button>
+
+            {/* Like Debate */}
+            <button
+              onClick={() => onToggleDebateLike?.(debate.id)}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded transition-colors cursor-pointer tabular-nums ${
+                isDebateLiked
+                  ? 'text-rose-400 font-bold'
+                  : isDark
+                  ? 'text-slate-400 hover:text-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Heart
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  isDebateLiked ? 'fill-rose-500 text-rose-500' : ''
+                }`}
+              />
+              <span>{formatCompactNumber(debate.likes)}</span>
+            </button>
+
+            {/* Share Debate */}
+            <button
+              onClick={handleShareDebate}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                copiedDebate
+                  ? 'text-emerald-400 font-semibold'
+                  : isDark
+                  ? 'text-slate-400 hover:text-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title={t('share')}
+            >
+              {copiedDebate ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[2.5]" />
+              ) : (
+                <Share2 className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden sm:inline">
+                {copiedDebate ? t('copied') : t('share')}
+              </span>
+            </button>
+
+            {/* Report Debate */}
+            {onReportDebate && (
+              <button
+                type="button"
+                onClick={() => onReportDebate(debate)}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                  reportedItems[debate.id]
+                    ? 'text-amber-400'
+                    : isDark
+                    ? 'text-slate-500 hover:text-rose-400'
+                    : 'text-slate-400 hover:text-rose-600'
+                }`}
+                title="Report debate"
+              >
+                <Flag className="w-3.5 h-3.5 shrink-0" />
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* Dedicated Debate Detail Ad Space */}
+        <AdUnitCard
+          placement="debate-detail"
+          adPreferences={adPreferences}
+          contextualTags={debate.tags}
+          onOpenAdSettings={onOpenSettings}
+        />
+
+        {/* 2. Flat Filter Partition Row (No Extra Box) */}
+        <div
+          role="tablist"
+          aria-label="Filter arguments by perspective"
+          className={`flex items-center justify-between gap-1.5 pb-2 mb-1 border-b text-xs font-mono overflow-x-auto no-scrollbar ${
+            isDark ? 'border-[#141928]' : 'border-slate-200'
+          }`}
+        >
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === 'alternating'}
               onClick={() => setFilter('alternating')}
-              className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 filter === 'alternating'
-                  ? isDark ? 'bg-[#141e33] text-white font-bold' : 'bg-white text-slate-900 shadow-xs font-bold'
-                  : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                  ? isDark
+                    ? 'bg-sky-500/20 text-sky-300 font-bold'
+                    : 'bg-slate-900 text-white font-bold'
+                  : isDark
+                  ? 'text-slate-400 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               {t('balanced')}
             </button>
 
             <button
+              type="button"
+              role="tab"
+              aria-selected={filter === 'for'}
               onClick={() => setFilter('for')}
-              className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+              className={`px-2.5 py-1 rounded-md transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                 filter === 'for'
-                  ? 'bg-sky-500/20 text-sky-500 font-bold border border-sky-500/40'
-                  : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-sky-600 text-white font-bold'
+                  : isDark
+                  ? 'text-sky-400 hover:bg-sky-500/10'
+                  : 'text-sky-700 hover:bg-sky-50'
               }`}
             >
-              {t('for')} ({formatCompactNumber(forArgsCount)})
+              <span>{t('for')}</span>
+              <span>({formatCompactNumber(forArgsCount)})</span>
             </button>
 
             <button
+              type="button"
+              role="tab"
+              aria-selected={filter === 'against'}
               onClick={() => setFilter('against')}
-              className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+              className={`px-2.5 py-1 rounded-md transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                 filter === 'against'
-                  ? 'bg-rose-500/20 text-rose-500 font-bold border border-rose-500/40'
-                  : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-rose-600 text-white font-bold'
+                  : isDark
+                  ? 'text-rose-400 hover:bg-rose-500/10'
+                  : 'text-rose-700 hover:bg-rose-50'
               }`}
             >
-              {t('against')} ({formatCompactNumber(againstArgsCount)})
+              <span>{t('against')}</span>
+              <span>({formatCompactNumber(againstArgsCount)})</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === 'live'}
+              onClick={() => setFilter('live')}
+              className={`px-2.5 py-1 rounded-md transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                filter === 'live'
+                  ? 'bg-emerald-600 text-white font-bold'
+                  : isDark
+                  ? 'text-slate-400 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  filter === 'live' ? 'bg-white' : 'bg-emerald-400 animate-pulse'
+                }`}
+              />
+              <span>{t('live')}</span>
             </button>
           </div>
         </div>
 
-        {/* Arguments Timeline */}
+        {/* 3. Debate Comments as WhatsApp Chat Bubbles (No Outer Wrapper Box) */}
         {displayedArguments.length === 0 ? (
-          <div className="text-center py-16 text-slate-400 text-sm">
+          <div className="text-center py-10 text-slate-400 text-sm">
             {t('noArgumentsYet')}
           </div>
         ) : (
-          <div className="space-y-3">
-            {displayedArguments.map((arg) => {
+          <div className="flex flex-col space-y-2 pt-2">
+            {displayedArguments.map((arg, idx) => {
               const isFor = arg.side === 'for';
               const isLiked = !!userArgLikes[arg.id];
               const isArgAuthor = Boolean(
-                (arg.author.uid && currentAuthor.uid && arg.author.uid === currentAuthor.uid) ||
+                isAdmin ||
+                  (arg.author.uid && currentAuthor.uid && arg.author.uid === currentAuthor.uid) ||
                   (arg.author.handle && currentAuthor.handle && arg.author.handle === currentAuthor.handle) ||
                   (!arg.author.uid && arg.author.name === currentAuthor.name)
               );
               const isEditing = editingArgId === arg.id;
               const isHighlighted = highlightedArgId === arg.id;
+              const prevSide = idx > 0 ? displayedArguments[idx - 1].side : null;
+              const isFirstInGroup = prevSide !== arg.side;
+
+              // Parse WhatsApp-style quoted reply if argument starts with "↪ "
+              let quotedHeader: string | null = null;
+              let mainMessageText = arg.content;
+              if (arg.content.startsWith('↪ ')) {
+                const newlineIdx = arg.content.indexOf('\n');
+                if (newlineIdx !== -1) {
+                  quotedHeader = arg.content.slice(2, newlineIdx).trim();
+                  mainMessageText = arg.content.slice(newlineIdx + 1).trim();
+                }
+              }
 
               return (
-                <div
+                <article
                   key={arg.id}
                   id={`arg-${arg.id}`}
-                  className={`flex flex-col ${isFor ? 'items-start' : 'items-end'} transition-all duration-500 ${
-                    isHighlighted ? 'scale-[1.01]' : ''
+                  className={`flex w-full ${isFor ? 'justify-start pl-2' : 'justify-end pr-2'} ${
+                    isFirstInGroup && idx > 0 ? 'mt-1' : ''
                   }`}
                 >
                   <div
-                    className={`w-[97%] sm:w-auto sm:max-w-[88%] md:max-w-[82%] rounded-2xl p-3 sm:p-3.5 border transition-all ${
-                      isHighlighted
-                        ? 'ring-2 ring-sky-400 shadow-[0_0_24px_rgba(56,189,248,0.35)]'
-                        : ''
-                    } ${
+                    className={`relative w-fit min-w-[185px] max-w-[86%] sm:max-w-[74%] md:max-w-[66%] px-3 py-2 shadow-2xs transition-colors ${
+                      isFor
+                        ? isFirstInGroup
+                          ? 'rounded-xl rounded-tl-none'
+                          : 'rounded-xl'
+                        : isFirstInGroup
+                        ? 'rounded-xl rounded-tr-none'
+                        : 'rounded-xl'
+                    } ${isHighlighted ? 'ring-2 ring-sky-400' : ''} ${
                       isDark
                         ? isFor
-                          ? isHighlighted ? 'bg-sky-950/40 border-sky-400 rounded-tl-sm' : 'bg-[#060810]/95 border-[#0c203b] hover:border-[#10305a] rounded-tl-sm'
-                          : isHighlighted ? 'bg-rose-950/40 border-rose-400 rounded-tr-sm' : 'bg-[#060810]/95 border-[#2d0e19] hover:border-[#421424] rounded-tr-sm'
+                          ? isHighlighted
+                            ? 'bg-[#172a3a] border border-sky-400/50'
+                            : 'bg-[#1f2c34] border border-sky-500/20'
+                          : isHighlighted
+                          ? 'bg-[#3b1525] border border-rose-400/50'
+                          : 'bg-[#2b131d] border border-rose-500/25'
                         : isFor
-                        ? isHighlighted ? 'bg-sky-50/90 border-sky-400 rounded-tl-sm' : 'bg-white border-sky-100 shadow-xs hover:border-sky-200 rounded-tl-sm'
-                        : isHighlighted ? 'bg-rose-50/90 border-rose-400 rounded-tr-sm' : 'bg-white border-rose-100 shadow-xs hover:border-rose-200 rounded-tr-sm'
+                        ? isHighlighted
+                          ? 'bg-sky-50 border border-sky-300'
+                          : 'bg-white border border-slate-200'
+                        : isHighlighted
+                        ? 'bg-rose-100 border border-rose-300'
+                        : 'bg-[#ffe4e9] border border-rose-200/80'
                     }`}
                   >
-                    {/* Comment Header */}
-                    <div className="flex items-center justify-between gap-2 mb-1.5 text-xs">
-                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                        <div
-                          className="w-4 h-4 rounded-full flex items-center justify-center font-bold text-[8px] text-white shrink-0 opacity-80"
-                          style={{ backgroundColor: arg.author.avatarColor }}
-                        >
-                          {arg.author.initials}
-                        </div>
-
-                        <span className={`font-bold text-xs truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                          {arg.author.name}
-                        </span>
-                        {arg.author.handle &&
-                          arg.author.handle !== arg.author.name &&
-                          arg.author.handle !== `@${arg.author.name.replace(/^u\//, '')}` && (
-                            <span className={`text-[11px] font-mono truncate ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                              {arg.author.handle}
-                            </span>
-                          )}
-
-                        <span className={`inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-mono font-bold uppercase ${
+                    {/* WhatsApp Chat Bubble Tail Notch */}
+                    {isFirstInGroup && (
+                      <span
+                        aria-hidden="true"
+                        className={`absolute top-0 w-2.5 h-3 ${
                           isFor
-                            ? 'bg-sky-500/15 text-sky-400'
-                            : 'bg-rose-500/15 text-rose-400'
-                        }`}>
-                          {isFor ? t('for') : t('against')}
+                            ? `-left-2 [clip-path:polygon(100%_0,0_0,100%_100%)] ${
+                                isDark ? 'bg-[#1f2c34]' : 'bg-white'
+                              }`
+                            : `-right-2 [clip-path:polygon(0_0,100%_0,0_100%)] ${
+                                isDark ? 'bg-[#2b131d]' : 'bg-[#ffe4e9]'
+                              }`
+                        }`}
+                      />
+                    )}
+
+                    {/* 1. Compact WhatsApp Bubble Header: Sender Name + FOR/AGAINST Word */}
+                    <div className="flex items-center justify-between gap-3 mb-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`font-bold text-[12.5px] leading-tight truncate ${
+                            isFor
+                              ? isDark
+                                ? 'text-sky-400'
+                                : 'text-sky-700'
+                              : isDark
+                              ? 'text-rose-400'
+                              : 'text-rose-700'
+                          }`}
+                        >
+                          {arg.author.name}
                         </span>
 
                         {isHighlighted && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-sky-500/20 text-sky-400 border border-sky-500/40 text-[10px] font-mono animate-pulse">
+                          <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-400 text-[9px] font-mono">
                             {t('sharedPoint')}
                           </span>
                         )}
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {/* Author Edit & Delete buttons */}
                         {isArgAuthor && !isEditing && (
                           <div className="flex items-center gap-0.5">
                             <button
+                              type="button"
                               onClick={() => handleStartEditArg(arg)}
-                              className={`p-1 rounded text-[11px] transition-colors cursor-pointer ${
-                                isDark ? 'text-slate-400 hover:text-white hover:bg-white/5' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                              className={`p-0.5 rounded text-xs transition-colors cursor-pointer ${
+                                isDark
+                                  ? 'text-slate-400 hover:text-white'
+                                  : 'text-slate-500 hover:text-slate-900'
                               }`}
                               title="Edit argument"
                             >
                               <Edit3 className="w-3 h-3" />
                             </button>
                             <button
+                              type="button"
                               onClick={() => handleDeleteArgClick(arg.id)}
-                              className="p-1 rounded text-[11px] text-rose-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                              className="p-0.5 rounded text-xs text-rose-400 hover:text-rose-500 transition-colors cursor-pointer"
                               title="Delete argument"
                             >
                               <Trash2 className="w-3 h-3" />
@@ -969,24 +990,52 @@ export const DebateChatView: React.FC<DebateChatViewProps> = ({
                           </div>
                         )}
 
-                        <span className={`text-[11px] font-mono shrink-0 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                          {formatRelativeTime(arg.createdAt)}
+                        {/* Word-only FOR / AGAINST Stance Label */}
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-extrabold uppercase tracking-wider ${
+                            isFor
+                              ? isDark
+                                ? 'bg-sky-500/20 text-sky-300'
+                                : 'bg-sky-100 text-sky-800'
+                              : isDark
+                              ? 'bg-rose-500/20 text-rose-300'
+                              : 'bg-rose-200/80 text-rose-900'
+                          }`}
+                        >
+                          {isFor ? t('for') : t('against')}
                         </span>
                       </div>
                     </div>
 
-                    {/* Content or Inline Edit */}
+                    {/* WhatsApp Quoted Reply Block */}
+                    {quotedHeader && !isEditing && (
+                      <div
+                        className={`mb-1.5 px-2.5 py-1 rounded-md border-l-[3.5px] text-[11.5px] leading-snug ${
+                          isFor
+                            ? isDark
+                              ? 'bg-black/25 border-rose-400 text-slate-300'
+                              : 'bg-slate-100 border-rose-500 text-slate-600'
+                            : isDark
+                            ? 'bg-black/25 border-sky-400 text-slate-300'
+                            : 'bg-white/75 border-sky-500 text-slate-600'
+                        }`}
+                      >
+                        {quotedHeader}
+                      </div>
+                    )}
+
+                    {/* 2. Message Text or Inline Edit */}
                     {isEditing ? (
-                      <div className="space-y-2 my-2">
+                      <div className="space-y-2 my-1.5 min-w-[240px]">
                         <textarea
                           value={editingArgContent}
                           onChange={(e) => setEditingArgContent(e.target.value)}
                           rows={3}
                           maxLength={4000}
-                          className={`w-full rounded-xl p-2.5 text-xs transition-all focus:outline-none ${
+                          className={`w-full rounded-lg p-2.5 text-sm leading-relaxed focus:outline-none ${
                             isDark
-                              ? 'bg-[#03060c] border border-sky-500/50 text-white'
-                              : 'bg-slate-50 border border-sky-400 text-slate-900'
+                              ? 'bg-[#111b21] border border-sky-500/50 text-white'
+                              : 'bg-white border border-sky-400 text-slate-900'
                           }`}
                         />
                         <div className="flex items-center justify-end gap-2">
@@ -994,7 +1043,7 @@ export const DebateChatView: React.FC<DebateChatViewProps> = ({
                             type="button"
                             onClick={handleCancelEditArg}
                             disabled={isSavingArgEdit}
-                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                            className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer ${
                               isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
                             }`}
                           >
@@ -1004,340 +1053,340 @@ export const DebateChatView: React.FC<DebateChatViewProps> = ({
                             type="button"
                             onClick={() => handleSaveEditArg(arg.id)}
                             disabled={isSavingArgEdit || !editingArgContent.trim()}
-                            className="px-3 py-1 rounded-lg text-xs font-bold bg-sky-500 hover:bg-sky-400 text-white transition-all shadow-sm cursor-pointer flex items-center gap-1 disabled:opacity-50"
+                            className="px-3 py-1 rounded text-xs font-bold bg-sky-500 hover:bg-sky-400 text-white transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-50"
                           >
                             {isSavingArgEdit ? (
-                              <>
-                                <Loader2 className="w-3 h-3 animate-spin" />
-                                <span>{t('saving')}</span>
-                              </>
+                              <Loader2 className="w-3 h-3 animate-spin" />
                             ) : (
-                              <>
-                                <CheckCheck className="w-3 h-3" />
-                                <span>{t('save')}</span>
-                              </>
+                              <CheckCheck className="w-3 h-3" />
                             )}
+                            <span>{t('save')}</span>
                           </button>
                         </div>
                       </div>
                     ) : (
-                      <div className={`text-sm leading-relaxed mb-2.5 whitespace-pre-wrap sm:pl-5.5 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                      <div
+                        className={`text-[14px] sm:text-[14.5px] leading-[1.45] break-words ${
+                          isDark ? 'text-[#e9edef]' : 'text-[#111b21]'
+                        }`}
+                      >
                         <TranslatedTextBlock
                           itemId={`arg_${arg.id}`}
-                          originalText={arg.content}
+                          originalText={mainMessageText}
                           maxLines={6}
                         />
                       </div>
                     )}
 
-                    {/* Actions Row: AI Authenticity Check + Challenge + Share + Anonymous Report + Upvote */}
-                    <div className="flex flex-wrap items-center justify-between sm:pl-5.5 pt-2 border-t border-white/[0.04] dark:border-white/[0.04] border-slate-100 gap-2">
-                      {/* AI Authenticity Check Trigger */}
-                      <button
-                        onClick={() => handleCheckAuthenticity(arg)}
-                        className={`inline-flex items-center gap-1.5 text-[11px] font-mono transition-colors cursor-pointer group whitespace-nowrap shrink-0 ${
-                          isDark ? 'text-slate-400 hover:text-sky-300' : 'text-slate-500 hover:text-sky-600'
-                        }`}
-                        title="Verify factual authenticity with Google Grounded Search"
-                      >
-                        {arg.authenticityCheck ? (
-                          renderAuthenticityBadge(arg.authenticityCheck)
-                        ) : (
-                          <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border transition-all ${
-                            isDark
-                              ? 'bg-white/[0.03] group-hover:bg-sky-500/10 border-white/5 group-hover:border-sky-500/30 text-slate-400 group-hover:text-sky-300'
-                              : 'bg-slate-50 group-hover:bg-sky-50 border-slate-200 group-hover:border-sky-200 text-slate-600 group-hover:text-sky-700'
-                          }`}>
-                            <ShieldCheck className="w-3 h-3 text-slate-400 group-hover:text-sky-500" />
-                            <span>{t('verifyFacts')}</span>
-                          </span>
-                        )}
-                      </button>
-
-                      <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
-                        {/* Challenge / Reply to this argument */}
+                    {/* 3. Subtle WhatsApp Bubble Footer: Compact Icons + Bottom-Right Time */}
+                    <div className="flex items-center justify-between gap-3 mt-1.5 pt-1 border-t border-white/[0.05]">
+                      <div className="flex items-center gap-2">
+                        {/* Reply / Challenge */}
                         <button
                           type="button"
                           onClick={() => {
                             setReplyingToArg(arg);
                             setSelectedSide(arg.side === 'for' ? 'against' : 'for');
+                            setTimeout(() => {
+                              composerInputRef.current?.focus();
+                            }, 50);
                           }}
-                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer border whitespace-nowrap ${
+                          className={`inline-flex items-center gap-1 text-[11px] transition-colors cursor-pointer ${
                             replyingToArg?.id === arg.id
-                              ? 'bg-sky-500/20 text-sky-400 border-sky-500/40 font-semibold'
+                              ? 'text-sky-400 font-semibold'
                               : isDark
-                              ? 'bg-white/[0.03] text-slate-400 hover:text-slate-200 hover:bg-white/[0.07] border-white/5'
-                              : 'bg-slate-50 text-slate-600 hover:text-slate-900 hover:bg-slate-100 border-slate-200'
+                              ? 'text-slate-400 hover:text-white'
+                              : 'text-slate-500 hover:text-slate-900'
                           }`}
-                          title="Challenge or reply to this point"
+                          title="Reply / Challenge"
                         >
-                          <CornerDownRight className="w-3 h-3" />
-                          <span className="text-[11px]">Challenge</span>
+                          <CornerDownRight className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Reply</span>
                         </button>
 
-                        {/* Share Argument Link */}
+                        {/* AI Fact Verify */}
                         <button
-                          onClick={() => handleShareArgument(arg.id)}
-                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer border whitespace-nowrap ${
-                            copiedArgId === arg.id
-                              ? 'bg-emerald-950/40 text-emerald-400 border-emerald-700/50'
-                              : isDark
-                              ? 'bg-white/[0.03] text-slate-400 hover:text-slate-200 hover:bg-white/[0.07] border-white/5'
-                              : 'bg-slate-50 text-slate-600 hover:text-slate-900 hover:bg-slate-100 border-slate-200'
+                          type="button"
+                          onClick={() => handleCheckAuthenticity(arg)}
+                          className={`inline-flex items-center gap-1 text-[11px] transition-colors cursor-pointer ${
+                            isDark
+                              ? 'text-slate-400 hover:text-sky-300'
+                              : 'text-slate-500 hover:text-sky-700'
                           }`}
-                          title={t('share')}
+                          title="Verify facts"
                         >
-                          {copiedArgId === arg.id ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-400 stroke-[2.5]" />
-                              <span className="text-[11px] text-emerald-400 font-semibold">{t('copied')}</span>
-                            </>
+                          {arg.authenticityCheck ? (
+                            renderAuthenticityBadge(arg.authenticityCheck)
                           ) : (
                             <>
-                              <Share2 className="w-3 h-3" />
-                              <span className="text-[11px] hidden sm:inline">{t('share')}</span>
+                              <ShieldCheck className="w-3.5 h-3.5 text-sky-400/90" />
+                              <span className="hidden sm:inline">Verify</span>
                             </>
                           )}
                         </button>
 
-                        {/* Anonymous Report Argument Button */}
+                        {/* Share */}
+                        <button
+                          type="button"
+                          onClick={() => handleShareArgument(arg.id)}
+                          className={`inline-flex items-center gap-1 text-[11px] transition-colors cursor-pointer ${
+                            copiedArgId === arg.id
+                              ? 'text-emerald-400'
+                              : isDark
+                              ? 'text-slate-400 hover:text-white'
+                              : 'text-slate-500 hover:text-slate-900'
+                          }`}
+                          title={t('share')}
+                        >
+                          {copiedArgId === arg.id ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <Share2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+
+                        {/* Report */}
                         {onReportArgument && (
                           <button
                             type="button"
                             onClick={() => onReportArgument(arg)}
-                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer border whitespace-nowrap ${
+                            className={`inline-flex items-center text-[11px] transition-colors cursor-pointer ${
                               reportedItems[arg.id]
-                                ? 'bg-amber-950/40 text-amber-400 border-amber-700/50 font-semibold'
+                                ? 'text-amber-400'
                                 : isDark
-                                ? 'bg-white/[0.03] text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 border-white/5'
-                                : 'bg-slate-50 text-slate-600 hover:text-rose-600 hover:bg-rose-50 border-slate-200'
+                                ? 'text-slate-400 hover:text-rose-400'
+                                : 'text-slate-400 hover:text-rose-600'
                             }`}
-                            title={
-                              reportedItems[arg.id]
-                                ? 'Flagged anonymously for moderation'
-                                : 'Report argument anonymously (zero identity link)'
-                            }
+                            title="Report"
                           >
-                            <Flag
-                              className={`w-3 h-3 ${
-                                reportedItems[arg.id] ? 'fill-amber-400/30 text-amber-400' : ''
-                              }`}
-                            />
-                            <span className="text-[11px]">
-                              {reportedItems[arg.id] ? 'Reported' : 'Report'}
-                            </span>
+                            <Flag className="w-3 h-3" />
                           </button>
                         )}
 
-                        {/* Upvote / Like Action on argument */}
+                        {/* Like */}
                         <button
+                          type="button"
                           onClick={() => onToggleArgLike(arg.id)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold font-mono transition-colors cursor-pointer border whitespace-nowrap tabular-nums ${
+                          aria-pressed={isLiked}
+                          title={isLiked ? 'Remove like' : 'Like'}
+                          className={`inline-flex items-center gap-1 text-[11px] font-mono transition-colors cursor-pointer tabular-nums ${
                             isLiked
-                              ? 'bg-rose-950/40 text-rose-400 border-rose-800/50'
+                              ? 'text-rose-400 font-bold'
                               : isDark
-                              ? 'bg-[#090d18] text-slate-400 hover:text-white border-[#141e33]'
-                              : 'bg-slate-50 text-slate-600 hover:text-slate-900 border-slate-200'
+                              ? 'text-slate-400 hover:text-white'
+                              : 'text-slate-500 hover:text-slate-900'
                           }`}
                         >
-                          <span className={`text-[11px] ${isLiked ? 'text-rose-400 font-bold' : ''}`}>▲</span>
-                          <span>{formatCompactNumber(arg.likes)}</span>
+                          <Heart
+                            className={`w-3.5 h-3.5 ${
+                              isLiked ? 'fill-rose-400 text-rose-400' : ''
+                            }`}
+                          />
+                          {arg.likes > 0 && <span>{formatCompactNumber(arg.likes)}</span>}
                         </button>
                       </div>
+
+                      {/* Authentic WhatsApp Bottom-Right Timestamp */}
+                      <span
+                        className={`text-[10.5px] font-mono shrink-0 tabular-nums leading-none ${
+                          isDark ? 'text-slate-400/80' : 'text-slate-500'
+                        }`}
+                      >
+                        {formatRelativeTime(arg.createdAt)}
+                      </span>
                     </div>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
         )}
       </main>
 
-      {/* Sticky Bottom Argument Composer (Safe-area aware for mobile & crisp on PC) */}
-      <div className={`fixed bottom-0 left-0 right-0 z-40 backdrop-blur-md border-t p-2.5 sm:p-3.5 pb-safe transition-colors ${
-        isDark ? 'bg-black/95 border-[#141928]' : 'bg-white/95 border-slate-200 shadow-md'
-      }`}>
+      {/* Fixed Bottom Authentic WhatsApp-Style Chat Composer Bar */}
+      <div
+        className={`fixed bottom-0 left-0 right-0 z-40 px-2 py-2 sm:px-4 sm:py-2.5 pb-safe transition-colors border-t ${
+          isDark ? 'bg-[#0b141a]/95 border-[#1f2c34]' : 'bg-[#f0f2f5]/95 border-slate-300'
+        } backdrop-blur-md`}
+      >
         <div className="max-w-5xl mx-auto">
-          {/* Recording Status Banner */}
-          {isRecording && (
-            <div className="mb-2 p-2 rounded-xl bg-rose-950/60 border border-rose-500/40 flex items-center justify-between text-xs text-rose-300 animate-pulse">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
-                <span className="font-semibold">{t('recordingAudio')}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={stopRecording}
-                  className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-medium text-[11px] cursor-pointer"
-                >
-                  {t('done')}
-                </button>
-                <button
-                  type="button"
-                  onClick={cancelRecording}
-                  className="px-2 py-1 text-slate-400 hover:text-white text-[11px] cursor-pointer"
-                >
-                  {t('cancel')}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {isTranscribing && (
-            <div className="mb-2 p-2 rounded-xl bg-sky-950/60 border border-sky-500/40 flex items-center gap-2 text-xs text-sky-300">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-400" />
-              <span>{t('transcribingSpeech')}</span>
-            </div>
-          )}
-
           {micError && (
-            <div className="mb-2 p-2 rounded-xl bg-amber-950/60 border border-amber-500/30 text-amber-300 text-xs">
+            <div className="mb-1.5 px-3 py-1 rounded-lg bg-amber-950/70 border border-amber-500/30 text-amber-300 text-[11px] truncate">
               {micError}
             </div>
           )}
 
-          {/* Replying / Challenging Banner */}
-          {replyingToArg && (
+          <form onSubmit={handleSubmit} className="flex items-end gap-2 w-full">
+            {/* Left WhatsApp Pill Container (Stacked Reply Banner + Input Row) */}
             <div
-              className={`mb-2 px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 text-xs ${
+              className={`flex-1 min-w-0 flex flex-col rounded-[24px] px-2.5 py-1.5 border transition-colors ${
                 isDark
-                  ? 'bg-sky-950/40 border-sky-500/30 text-slate-200'
-                  : 'bg-sky-50 border-sky-200 text-slate-800'
+                  ? 'bg-[#1f2c34] border-white/[0.07] focus-within:border-white/[0.15]'
+                  : 'bg-white border-slate-300/80 focus-within:border-slate-400 shadow-2xs'
               }`}
             >
-              <div className="flex items-center gap-1.5 min-w-0 truncate">
-                <CornerDownRight className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <span className="font-mono font-bold text-sky-400 shrink-0">
-                  Challenging {replyingToArg.author.handle}:
-                </span>
-                <span className={`truncate italic ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  "{replyingToArg.content}"
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReplyingToArg(null)}
-                className="p-0.5 rounded hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer shrink-0"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-2">
-            {/* Side selection toggle + "Commenting anonymously as" label beside FOR & AGAINST */}
-            <div className="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
-              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className={`text-xs font-medium hidden sm:inline ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{t('yourSide')}</span>
-                  <div className={`inline-flex rounded-xl p-0.5 border text-xs shrink-0 ${
-                    isDark ? 'bg-[#060810] border-[#141928]' : 'bg-slate-100 border-slate-200'
-                  }`}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedSide('for')}
-                      className={`px-2.5 sm:px-3 py-1 rounded-lg font-bold transition-all cursor-pointer whitespace-nowrap ${
-                        selectedSide === 'for'
-                          ? 'bg-sky-600 text-white shadow-xs'
-                          : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {t('for')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedSide('against')}
-                      className={`px-2.5 sm:px-3 py-1 rounded-lg font-bold transition-all cursor-pointer whitespace-nowrap ${
-                        selectedSide === 'against'
-                          ? 'bg-rose-600 text-white shadow-xs'
-                          : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {t('against')}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Anonymous Identity Label beside FOR / AGAINST */}
+              {/* WhatsApp-Style Quoted Reply Preview Bar (Stacked cleanly inside top of input pill) */}
+              {replyingToArg && (
                 <div
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] transition-colors whitespace-nowrap shrink-0 ${
-                    isDark
-                      ? 'bg-emerald-950/30 border-emerald-500/25 text-emerald-300'
-                      : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  className={`flex items-center justify-between gap-2 mb-1.5 px-2.5 py-1.5 rounded-xl border-l-4 text-xs ${
+                    replyingToArg.side === 'for'
+                      ? isDark
+                        ? 'bg-[#111b21] border-sky-400 text-slate-200'
+                        : 'bg-slate-100 border-sky-500 text-slate-700'
+                      : isDark
+                      ? 'bg-[#111b21] border-rose-400 text-slate-200'
+                      : 'bg-slate-100 border-rose-500 text-slate-700'
                   }`}
                 >
-                  <VenetianMask className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>
-                    Commenting anonymously as
-                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className={`font-bold text-[11px] ${
+                        replyingToArg.side === 'for' ? 'text-sky-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {replyingToArg.author.name} ({replyingToArg.side === 'for' ? t('for') : t('against')})
+                    </div>
+                    <div className="truncate text-[11px] opacity-80">{replyingToArg.content}</div>
+                  </div>
                   <button
                     type="button"
-                    onClick={onOpenSettings}
-                    title="Click to change your anonymous debate username"
-                    className="inline-flex items-center gap-1 font-mono font-bold underline decoration-dotted underline-offset-2 hover:opacity-80 cursor-pointer"
+                    onClick={() => setReplyingToArg(null)}
+                    className="p-1 rounded-full hover:bg-white/10 cursor-pointer shrink-0"
+                    aria-label="Cancel reply"
                   >
-                    <span
-                      className="w-3.5 h-3.5 rounded-full inline-flex items-center justify-center text-[7px] font-bold text-white shrink-0"
-                      style={{ backgroundColor: currentAuthor.avatarColor }}
-                    >
-                      {currentAuthor.initials}
-                    </span>
-                    <span className="truncate max-w-[140px] sm:max-w-none">{currentAuthor.name || currentAuthor.handle}</span>
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
+              )}
+
+              {/* Single-Line WhatsApp Input Row */}
+              <div className="flex items-center gap-1.5">
+                {/* Compact FOR / AGAINST Pill Switcher */}
+                <div
+                  role="radiogroup"
+                  aria-label="Stance"
+                  className={`inline-flex items-center rounded-full p-0.5 text-[10px] font-mono font-extrabold uppercase shrink-0 ${
+                    isDark ? 'bg-[#111b21]' : 'bg-slate-100'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedSide === 'for'}
+                    onClick={() => setSelectedSide('for')}
+                    className={`px-2.5 py-1 rounded-full transition-all cursor-pointer ${
+                      selectedSide === 'for'
+                        ? 'bg-sky-600 text-white shadow-2xs'
+                        : isDark
+                        ? 'text-slate-400 hover:text-sky-300'
+                        : 'text-slate-500 hover:text-sky-700'
+                    }`}
+                  >
+                    {t('for')}
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedSide === 'against'}
+                    onClick={() => setSelectedSide('against')}
+                    className={`px-2.5 py-1 rounded-full transition-all cursor-pointer ${
+                      selectedSide === 'against'
+                        ? 'bg-rose-600 text-white shadow-2xs'
+                        : isDark
+                        ? 'text-slate-400 hover:text-rose-300'
+                        : 'text-slate-500 hover:text-rose-700'
+                    }`}
+                  >
+                    {t('against')}
+                  </button>
+                </div>
+
+                {/* WhatsApp Message Input */}
+                <textarea
+                  ref={composerInputRef}
+                  rows={1}
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      if (content.trim() && !isRecording) {
+                        handleSubmit(e as unknown as React.FormEvent);
+                      }
+                    }
+                  }}
+                  placeholder={
+                    isRecording
+                      ? 'Listening…'
+                      : isTranscribing
+                      ? 'Transcribing…'
+                      : 'Message'
+                  }
+                  className={`flex-1 min-w-0 bg-transparent px-2 py-1 text-[14.5px] leading-snug resize-none focus:outline-none max-h-24 overflow-y-auto ${
+                    isDark ? 'text-white placeholder-slate-400' : 'text-slate-900 placeholder-slate-500'
+                  }`}
+                />
+
+                {/* Voice Mic Inside Right End of Pill */}
+                {isRecording ? (
+                  <div className="inline-flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={stopRecording}
+                      title={t('done')}
+                      className="h-7 px-2 rounded-full bg-rose-600 text-white text-[10px] font-mono font-bold flex items-center animate-pulse cursor-pointer"
+                    >
+                      <MicOff className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelRecording}
+                      title={t('cancel')}
+                      className="h-7 w-7 rounded-full flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={startRecording}
+                    disabled={isTranscribing}
+                    title={t('dictateWithVoice')}
+                    className={`h-8 w-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                      isDark
+                        ? 'text-slate-400 hover:text-white hover:bg-white/[0.06]'
+                        : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
+                  >
+                    {isTranscribing ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+                    ) : (
+                      <Mic className="w-4 h-4" />
+                    )}
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Input row with Microphone & Send button */}
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                placeholder={t('postArgumentPlaceholder')}
-                className={`flex-1 rounded-xl px-3.5 sm:px-4 py-2.5 text-sm transition-all focus:outline-none ${
-                  isDark
-                    ? 'bg-[#060810] border border-[#141928] text-white placeholder-slate-500 focus:border-slate-400'
-                    : 'bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 focus:border-sky-500'
-                }`}
-              />
-
-              {/* Mic Voice Dictation Button */}
-              <button
-                type="button"
-                onClick={isRecording ? stopRecording : startRecording}
-                disabled={isTranscribing}
-                title={isRecording ? t('stopRecording') : t('dictateWithVoice')}
-                className={`h-10 w-10 rounded-xl flex items-center justify-center transition-all cursor-pointer shrink-0 border ${
-                  isRecording
-                    ? 'bg-rose-600 border-rose-400 text-white animate-pulse'
-                    : isDark
-                    ? 'bg-[#090d18] border-[#141e33] text-slate-400 hover:text-white hover:border-sky-500/50'
-                    : 'bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900 hover:border-sky-400'
-                }`}
-              >
-                {isRecording ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              </button>
-
-              {/* Submit button */}
-              <button
-                type="submit"
-                disabled={!content.trim() || isRecording}
-                className={`h-10 px-3.5 sm:px-4 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                  content.trim() && !isRecording
-                    ? selectedSide === 'for'
-                      ? 'bg-sky-600 hover:bg-sky-500 text-white font-bold active:scale-95 shadow-sm'
-                      : 'bg-rose-600 hover:bg-rose-500 text-white font-bold active:scale-95 shadow-sm'
-                    : isDark
-                    ? 'bg-[#101420] text-slate-600 cursor-not-allowed'
-                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                }`}
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{t('send')}</span>
-              </button>
-            </div>
+            {/* Right Circular WhatsApp Send Button */}
+            <button
+              type="submit"
+              disabled={!content.trim() || isRecording}
+              title={`${t('send')} ${selectedSide === 'for' ? t('for') : t('against')}`}
+              aria-label={`${t('send')} ${selectedSide === 'for' ? t('for') : t('against')}`}
+              className={`w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-sm ${
+                content.trim() && !isRecording
+                  ? selectedSide === 'for'
+                    ? 'bg-sky-500 hover:bg-sky-400 text-white active:scale-95'
+                    : 'bg-rose-500 hover:bg-rose-400 text-white active:scale-95'
+                  : isDark
+                  ? 'bg-[#1f2c34] text-slate-500 cursor-not-allowed'
+                  : 'bg-white text-slate-400 border border-slate-300 cursor-not-allowed'
+              }`}
+            >
+              <Send className="w-4 h-4 translate-x-[0.5px]" />
+            </button>
           </form>
         </div>
       </div>

@@ -7,6 +7,8 @@ import {
   ArrowLeft,
   Users,
   MessageSquarePlus,
+  ThumbsUp,
+  ThumbsDown,
 } from 'lucide-react';
 import { Debate } from '../types';
 import { useTheme } from '../contexts/ThemeContext';
@@ -150,7 +152,6 @@ interface TrendingPulseSectionProps {
   onBackToDebates?: () => void;
   onSelectDebate: (debate: Debate) => void;
   onLaunchTrendDebate: (synthesis: AiSearchSynthesis) => void;
-  onDismissAd?: (campaignId: string) => void;
   onOpenAdSettings?: () => void;
   onNavigateInfoPage?: (page: InfoPageRoute) => void;
 }
@@ -164,7 +165,6 @@ export const TrendingPulseSection: React.FC<TrendingPulseSectionProps> = ({
   onBackToDebates,
   onSelectDebate,
   onLaunchTrendDebate,
-  onDismissAd,
   onOpenAdSettings,
   onNavigateInfoPage,
 }) => {
@@ -246,21 +246,19 @@ export const TrendingPulseSection: React.FC<TrendingPulseSectionProps> = ({
     return (
       <div className="px-3.5 sm:px-0 mb-3.5 lg:hidden">
         <div
-          className={`rounded-2xl border p-3 transition-colors ${
+          className={`rounded-xl border p-3 transition-colors ${
             isDark
-              ? 'bg-gradient-to-r from-[#130d08] via-[#0b0d18] to-[#140912] border-amber-500/25'
-              : 'bg-gradient-to-r from-amber-50/70 via-white to-rose-50/60 border-amber-200/80 shadow-2xs'
+              ? 'bg-[#060810] border-[#141928]'
+              : 'bg-white border-slate-200'
           }`}
         >
           {/* Glimpse Header */}
-          <div className="flex items-center justify-between gap-2 mb-2.5">
+          <div className="flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-500/20 text-amber-500">
-                <Flame className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
-              </span>
+              <Flame className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
               <span
-                className={`text-xs font-extrabold uppercase tracking-wider ${
-                  isDark ? 'text-amber-300' : 'text-amber-800'
+                className={`text-xs font-bold tracking-tight ${
+                  isDark ? 'text-slate-100' : 'text-slate-800'
                 }`}
               >
                 Hot Topics Today
@@ -303,10 +301,6 @@ export const TrendingPulseSection: React.FC<TrendingPulseSectionProps> = ({
                       </span>
                     </div>
 
-                    <div className="text-xs font-extrabold text-sky-500 dark:text-sky-400 truncate mb-0.5">
-                      {trend.hashtag}
-                    </div>
-
                     <p
                       className={`text-xs font-semibold leading-snug line-clamp-2 mb-2 ${
                         isDark ? 'text-slate-100' : 'text-slate-800'
@@ -316,25 +310,25 @@ export const TrendingPulseSection: React.FC<TrendingPulseSectionProps> = ({
                     </p>
                   </div>
 
-                  <div>
-                    <div className="flex items-center justify-between text-[10px] font-mono font-bold mb-1">
-                      <span className="text-sky-500">{trend.forPercent}% YES</span>
-                      <span className="text-rose-500">{againstPercent}% NO</span>
-                    </div>
-                    <div className="w-full h-1.5 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800">
+                  <div className="flex items-center gap-2 text-[10px] font-mono font-semibold tabular-nums">
+                    <span className="text-[#0284c7] dark:text-[#38bdf8] inline-flex items-center gap-1 shrink-0">
+                      <ThumbsUp className="w-3 h-3" />
+                      {trend.forPercent}%
+                    </span>
+                    <div className="flex-1 h-1.5 rounded-full overflow-hidden flex bg-slate-200 dark:bg-[#111827]">
                       <div
-                        className="h-full w-full rounded-full"
-                        style={{
-                          background: `linear-gradient(90deg, #0284c7 0%, #38bdf8 ${Math.max(
-                            8,
-                            trend.forPercent - 10
-                          )}%, #7c3aed ${trend.forPercent}%, #f43f5e ${Math.min(
-                            92,
-                            trend.forPercent + 10
-                          )}%, #9f1239 100%)`,
-                        }}
+                        className="h-full bg-[#0284c7] dark:bg-[#0ea5e9]"
+                        style={{ width: `${trend.forPercent}%` }}
+                      />
+                      <div
+                        className="h-full bg-[#be123c] dark:bg-[#f43f5e]"
+                        style={{ width: `${againstPercent}%` }}
                       />
                     </div>
+                    <span className="text-[#be123c] dark:text-[#fb7185] inline-flex items-center gap-1 shrink-0">
+                      {againstPercent}%
+                      <ThumbsDown className="w-3 h-3" />
+                    </span>
                   </div>
                 </div>
               );
@@ -448,10 +442,7 @@ export const TrendingPulseSection: React.FC<TrendingPulseSectionProps> = ({
                     </span>
                   </div>
 
-                  {/* Hashtag + Question */}
-                  <div className="text-xs font-extrabold text-sky-500 dark:text-sky-400 mb-0.5 group-hover:underline">
-                    {trend.hashtag}
-                  </div>
+                  {/* Question */}
                   <p
                     className={`text-xs font-semibold leading-snug line-clamp-2 mb-2 ${
                       isDark ? 'text-slate-100 group-hover:text-white' : 'text-slate-800'
@@ -461,26 +452,24 @@ export const TrendingPulseSection: React.FC<TrendingPulseSectionProps> = ({
                   </p>
 
                   {/* Mini Tug-of-War Split Bar */}
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-mono font-bold text-sky-500 shrink-0">
-                      {trend.forPercent}% FOR
+                  <div className="flex items-center gap-2 tabular-nums">
+                    <span className="text-[10px] font-mono font-semibold text-[#0284c7] dark:text-[#38bdf8] shrink-0 inline-flex items-center gap-1">
+                      <ThumbsUp className="w-3 h-3" />
+                      {trend.forPercent}%
                     </span>
-                    <div className="flex-1 h-1.5 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800">
+                    <div className="flex-1 h-1.5 rounded-full overflow-hidden flex bg-slate-200 dark:bg-[#111827]">
                       <div
-                        className="h-full w-full rounded-full"
-                        style={{
-                          background: `linear-gradient(90deg, #0284c7 0%, #38bdf8 ${Math.max(
-                            8,
-                            trend.forPercent - 10
-                          )}%, #7c3aed ${trend.forPercent}%, #f43f5e ${Math.min(
-                            92,
-                            trend.forPercent + 10
-                          )}%, #9f1239 100%)`,
-                        }}
+                        className="h-full bg-[#0284c7] dark:bg-[#0ea5e9]"
+                        style={{ width: `${trend.forPercent}%` }}
+                      />
+                      <div
+                        className="h-full bg-[#be123c] dark:bg-[#f43f5e]"
+                        style={{ width: `${againstPercent}%` }}
                       />
                     </div>
-                    <span className="text-[10px] font-mono font-bold text-rose-500 shrink-0">
-                      {againstPercent}% NO
+                    <span className="text-[10px] font-mono font-semibold text-[#be123c] dark:text-[#fb7185] shrink-0 inline-flex items-center gap-1">
+                      <ThumbsDown className="w-3 h-3" />
+                      {againstPercent}%
                     </span>
                   </div>
                 </div>
@@ -504,13 +493,12 @@ export const TrendingPulseSection: React.FC<TrendingPulseSectionProps> = ({
           </div>
 
           {/* Desktop Right Sidebar Display Ad Unit */}
-          {adPreferences && onDismissAd && onOpenAdSettings && (
+          {adPreferences && onOpenAdSettings && (
             <AdUnitCard
               slotIndex={0}
               placement="sidebar"
               adPreferences={adPreferences}
               contextualTags={contextualTags}
-              onDismissAd={onDismissAd}
               onOpenAdSettings={onOpenAdSettings}
             />
           )}
@@ -783,29 +771,25 @@ export const TrendingPulseSection: React.FC<TrendingPulseSectionProps> = ({
 
           {/* Live Tug of War Bar + CTA */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-            <div className="flex-1">
-              <div className="flex items-center justify-between text-xs font-mono font-extrabold mb-1">
-                <span className="text-sky-500 dark:text-sky-400">
-                  {heroTrend.forPercent}% FOR
-                </span>
-                <span className="text-rose-500 dark:text-rose-400">
-                  {100 - heroTrend.forPercent}% AGAINST
-                </span>
-              </div>
-              <div className="w-full h-2.5 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800">
+            <div className="flex-1 flex items-center gap-2.5 text-xs font-mono font-extrabold tabular-nums">
+              <span className="text-sky-500 dark:text-sky-400 inline-flex items-center gap-1 shrink-0">
+                <ThumbsUp className="w-3.5 h-3.5" />
+                {heroTrend.forPercent}%
+              </span>
+              <div className="flex-1 h-2 rounded-full overflow-hidden flex bg-slate-200 dark:bg-[#111827]">
                 <div
-                  className="h-full w-full rounded-full"
-                  style={{
-                    background: `linear-gradient(90deg, #0284c7 0%, #38bdf8 ${Math.max(
-                      8,
-                      heroTrend.forPercent - 10
-                    )}%, #7c3aed ${heroTrend.forPercent}%, #f43f5e ${Math.min(
-                      92,
-                      heroTrend.forPercent + 10
-                    )}%, #9f1239 100%)`,
-                  }}
+                  className="h-full bg-[#0284c7] dark:bg-[#0ea5e9]"
+                  style={{ width: `${heroTrend.forPercent}%` }}
+                />
+                <div
+                  className="h-full bg-[#be123c] dark:bg-[#f43f5e]"
+                  style={{ width: `${100 - heroTrend.forPercent}%` }}
                 />
               </div>
+              <span className="text-rose-500 dark:text-rose-400 inline-flex items-center gap-1 shrink-0">
+                {100 - heroTrend.forPercent}%
+                <ThumbsDown className="w-3.5 h-3.5" />
+              </span>
             </div>
 
             <button
@@ -822,6 +806,14 @@ export const TrendingPulseSection: React.FC<TrendingPulseSectionProps> = ({
           </div>
         </div>
       )}
+
+      {/* Natural Content Page Ad Space: Between Hero Spotlight and Remaining Hot Topics Grid */}
+      <AdUnitCard
+        placement="content-page"
+        adPreferences={adPreferences}
+        contextualTags={heroTrend?.tags || ['INDIA', 'POLITICS']}
+        onOpenAdSettings={onOpenAdSettings}
+      />
 
       {/* OTHER HOT TOPICS TODAY (#2, #3, #4...) — DISTINCT CARDS GRID */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -890,11 +882,28 @@ export const TrendingPulseSection: React.FC<TrendingPulseSectionProps> = ({
               </div>
 
               {/* Bottom Vote Bar & Join Link */}
-              <div>
-                <div className="flex items-center justify-between text-[11px] font-mono font-bold mb-1">
-                  <span className="text-sky-500 dark:text-sky-400">
-                    {trend.forPercent}% FOR
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-2 text-[11px] font-mono font-bold tabular-nums">
+                  <span className="text-sky-500 dark:text-sky-400 inline-flex items-center gap-1 shrink-0">
+                    <ThumbsUp className="w-3 h-3" />
+                    {trend.forPercent}%
                   </span>
+                  <div className="flex-1 h-1.5 rounded-full overflow-hidden flex bg-slate-200 dark:bg-[#111827]">
+                    <div
+                      className="h-full bg-[#0284c7] dark:bg-[#0ea5e9]"
+                      style={{ width: `${trend.forPercent}%` }}
+                    />
+                    <div
+                      className="h-full bg-[#be123c] dark:bg-[#f43f5e]"
+                      style={{ width: `${againstPercent}%` }}
+                    />
+                  </div>
+                  <span className="text-rose-500 dark:text-rose-400 inline-flex items-center gap-1 shrink-0">
+                    {againstPercent}%
+                    <ThumbsDown className="w-3 h-3" />
+                  </span>
+                </div>
+                <div className="flex justify-end">
                   <span
                     className={`inline-flex items-center gap-1 text-[11px] font-sans font-bold ${
                       isDark ? 'text-amber-400 group-hover:text-amber-300' : 'text-amber-700'
@@ -902,23 +911,6 @@ export const TrendingPulseSection: React.FC<TrendingPulseSectionProps> = ({
                   >
                     Tap to Debate →
                   </span>
-                  <span className="text-rose-500 dark:text-rose-400">
-                    {againstPercent}% AGAINST
-                  </span>
-                </div>
-                <div className="w-full h-2 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800">
-                  <div
-                    className="h-full w-full rounded-full"
-                    style={{
-                      background: `linear-gradient(90deg, #0284c7 0%, #38bdf8 ${Math.max(
-                        8,
-                        trend.forPercent - 10
-                      )}%, #7c3aed ${trend.forPercent}%, #f43f5e ${Math.min(
-                        92,
-                        trend.forPercent + 10
-                      )}%, #9f1239 100%)`,
-                    }}
-                  />
                 </div>
               </div>
             </div>
